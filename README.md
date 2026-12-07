@@ -5,7 +5,6 @@ A private dashboard that puts everything in one place:
 - **Automations**: live status, run history and logs for each site's blog and GSC automations, plus a "Run now" button.
 - **Codex automations**: the blog and GSC automations scheduled in the Codex app are synced automatically: schedule, next run, missed runs, every past run with its timing and Codex's final report, the blog posts each run created, and the GSC report doc links.
 - **GSC reports**: every Google Search Console report doc from Drive, with clicks, impressions, CTR and position per period.
-- **Claude & Codex console**: ask questions or give commands. The agents read live dashboard data (runs, logs, reports) through tools and can trigger automations. A local CLI mode runs `claude -p` or `codex exec` inside a site's repository.
 
 On first boot the database is seeded with three sites (Path Creator Tutorials, AE Global, Fund My Study Abroad), their automations, and the existing reports in the **Website GSC** Drive folder.
 
@@ -28,11 +27,9 @@ To enable each integration, set its environment variables (Settings shows which 
 
 | Feature | Variables |
 |---|---|
-| Claude console + automatic metric extraction | `ANTHROPIC_API_KEY` (optional: `CLAUDE_MODEL`, `CLAUDE_EFFORT`) |
-| Codex console | `OPENAI_API_KEY` (optional: `CODEX_MODEL`) |
+| Automatic metric extraction for Drive-synced reports | `ANTHROPIC_API_KEY` (optional: `CLAUDE_MODEL`) |
 | Automation reporting API | `INGEST_TOKEN` |
-| Drive sync + agents reading full report docs | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` |
-| Local CLI mode (self-hosted only) | `AGENT_CLI_ENABLED=true`, plus a repo path on each site |
+| Drive sync | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` |
 
 ### Google Drive setup
 
@@ -137,15 +134,6 @@ Example for GitHub `workflow_dispatch`:
 
 ---
 
-## Claude & Codex
-
-- **Dashboard agent (API mode).** Claude (`claude-opus-5-5` by default) uses the Messages API. Codex (`gpt-5-codex` by default, configurable) uses the OpenAI Responses API. Both have the same tools: `get_dashboard_overview`, `list_runs`, `get_run` (which includes logs), `list_gsc_reports`, `read_gsc_report` (full doc text from Drive), `list_automations` and `trigger_automation`. Set `AGENT_ALLOW_TRIGGERS=false` to make the agents read-only. Claude has server-side refusal fallbacks turned on (`fallbacks: "default"`).
-- **Local CLI mode.** Your prompt goes to `claude -p` or `codex exec` over stdin, never as a shell argument, and runs inside the selected site's **repository path**. This needs the CLIs installed and signed in on the server, so it works only on a self-hosted machine, never on Vercel. Each CLI command runs independently, with no history carried between commands.
-
-Every agent command is saved as a session and recorded in the activity log.
-
----
-
 ## Deploy tracking (Vercel)
 
 For Vercel projects where a push to GitHub doesn't reach production on its own (for example, when
@@ -157,8 +145,7 @@ lists every project whose production deployment is behind its GitHub branch:
 - an **Open in Vercel** link per project, and **Copy list**: a plain-text list to paste into chat
 - optional **Deploy** button that deploys the latest commit of the production branch (off unless `DEPLOYS_ALLOW_TRIGGER=true`)
 
-The Overview shows the same list when something is waiting, and the agents can answer
-"what needs deploying?" with the `list_pending_deploys` tool.
+The Overview shows the same list when something is waiting.
 
 How it works: for each Vercel project linked to a watched GitHub owner, it reads the commit of the
 live production deployment from the Vercel API and the head of the production branch from the
@@ -226,7 +213,7 @@ git push -u origin main
 | `INGEST_TOKEN` | from `gen:secrets` (the Codex agent uses the same value) |
 | `DATABASE_URL` | `libsql://…` from step 1 (not needed if you add Turso through Vercel's **Turso integration**, which sets `DATABASE_TURSO_DATABASE_URL` / `DATABASE_TURSO_AUTH_TOKEN` with the prefix `DATABASE`, or `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` without one; all of these names work) |
 | `DATABASE_AUTH_TOKEN` | token from step 1 |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | optional: enables the Claude and Codex consoles |
+| `ANTHROPIC_API_KEY` | optional: extracts metrics from GSC docs imported by Sync Drive |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_PRIVATE_KEY` | optional: enables **Sync Drive** |
 
 Then click **Deploy**. Later pushes to `main` deploy automatically.
@@ -242,7 +229,6 @@ Notes: CLI mode is not available on Vercel. Agent conversations use up to 300 s 
 - Use a long random `DASHBOARD_PASSWORD`, `SESSION_SECRET` (32+ characters) and `INGEST_TOKEN`. `npm run gen:secrets` generates all three.
 - Serve over HTTPS. Session cookies are `Secure` and `HttpOnly` in production.
 - Back up `data/dashboard.db` (or rely on Turso's backups).
-- Keep `AGENT_CLI_ENABLED=false` unless the server is private to you: CLI mode can run code in your repositories.
 
 ### Security model
 
@@ -266,10 +252,9 @@ npm run db:studio    # browse the database
 
 ```
 src/
-  app/(dashboard)/     pages: overview, sites/[slug], automations, runs/[id], reports, agents, settings
+  app/(dashboard)/     pages: overview, sites/[slug], automations, runs/[id], reports, deploys, settings
   app/api/agent        streaming agent endpoint (NDJSON)
   app/api/v1/*         token-authenticated reporting API
-  lib/agents/          Claude + Codex loops, shared tools, CLI runner
   lib/services/        run ingestion & triggers, Drive sync, metric extraction
   lib/db/              schema, queries, migrations + first-boot seed
   proxy.ts             auth gate

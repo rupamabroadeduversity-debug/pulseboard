@@ -90,13 +90,6 @@ curl -X POST ${origin}/api/v1/runs \\
         <ul className="divide-y divide-border">
           <Check ok={i.auth} label="Dashboard login" detail="DASHBOARD_PASSWORD and SESSION_SECRET" />
           <Check ok={i.ingest} label="Automation reporting API" detail="INGEST_TOKEN — bearer token your automations send to /api/v1/*" />
-          <Check ok={i.claudeApi} label={`Claude (${e.CLAUDE_MODEL})`} detail="ANTHROPIC_API_KEY — powers the Claude console and report metric extraction" />
-          <Check ok={i.codexApi} label={`Codex (${e.CODEX_MODEL})`} detail="OPENAI_API_KEY — powers the Codex console" />
-          <Check
-            ok={i.cli}
-            label="Local CLI mode"
-            detail="AGENT_CLI_ENABLED=true runs `claude -p` / `codex exec` in each site's repository. Self-hosted servers only."
-          />
           {i.codex ? (
             <Check
               ok
@@ -223,7 +216,7 @@ curl -X POST ${origin}/api/v1/runs \\
               <h3 className="mb-1 font-medium text-fg">1. Report run status</h3>
               <p className="mb-2">
                 <code className="text-xs">status</code> is one of queued, running, success, warning, failed, cancelled.
-                Unknown automation keys are created automatically. When a run is started with “Run now” or by an agent,
+                Unknown automation keys are created automatically. When a run is started with “Run now”,
                 the dashboard sends its <code className="text-xs">{"{{run_id}}"}</code> to your trigger URL — post it back as{" "}
                 <code className="text-xs">runId</code>.
               </p>

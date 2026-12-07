@@ -2,10 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestNow } from "@/lib/now";
-import { Bot, Workflow } from "lucide-react";
+import { Workflow } from "lucide-react";
 import {
   Badge,
-  buttonClass,
   Card,
   CardHeader,
   EmptyState,
@@ -64,12 +63,6 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <div className="flex gap-2">
           {codex && !a.triggerUrl ? <SyncCodexButton /> : <RunNowButton id={a.id} size="md" disabled={!a.triggerUrl || !a.enabled} />}
-          <Link
-            href={`/agents?site=${site.slug}&prompt=${encodeURIComponent(`Review the recent runs of "${a.name}" and tell me if anything needs attention.`)}`}
-            className={buttonClass("primary")}
-          >
-            <Bot className="size-4" /> Ask agent
-          </Link>
         </div>
       </div>
 

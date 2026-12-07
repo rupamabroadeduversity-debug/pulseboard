@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  Bot,
   FileBarChart2,
   LayoutDashboard,
   Menu,
@@ -22,7 +21,6 @@ export const NAV = [
   { href: "/automations", label: "Automations", icon: Workflow },
   { href: "/reports", label: "GSC reports", icon: FileBarChart2 },
   { href: "/deploys", label: "Deploys", icon: Rocket },
-  { href: "/agents", label: "Claude & Codex", icon: Bot },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 

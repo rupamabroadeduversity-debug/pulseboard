@@ -112,6 +112,7 @@ export const reports = sqliteTable(
   (t) => [index("reports_site_date_idx").on(t.siteId, t.reportDate)],
 );
 
+// Agent console tables: the console is removed for now; the tables are kept so existing data survives.
 export const AGENT_PROVIDERS = ["claude", "codex"] as const;
 export const AGENT_MODES = ["api", "cli"] as const;
 export type AgentProvider = (typeof AGENT_PROVIDERS)[number];

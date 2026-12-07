@@ -406,14 +406,15 @@ export function deploySummaryText(snap: DeploySnapshot, checkedLabel: string) {
   return `Pending production deploys (checked ${checkedLabel}):\n${lines.join("\n")}`;
 }
 
-/** Deploys the head of the production branch to production. Only projects from the last check are accepted. */
-export async function deployToProduction(projectId: string, actor: string) {
-  if (!env().DEPLOYS_ALLOW_TRIGGER) throw new Error("Deploying from the dashboard is turned off (DEPLOYS_ALLOW_TRIGGER).");
-  const snap = await readDeploySnapshot();
-  const item = snap?.items.find((i) => i.projectId === projectId);
-  if (!snap || !item) throw new Error("Project not found in the latest check. Click “Check now” and try again.");
-  if (!item.head || item.repoId === null) throw new Error(`Can't deploy ${item.projectName}: its GitHub link or latest commit is unknown.`);
+type DeployResult = { projectId: string; projectName: string; sha: string; inspectorUrl: string | null };
 
+function assertTriggerAllowed() {
+  if (!env().DEPLOYS_ALLOW_TRIGGER) throw new Error("Deploying from the dashboard is turned off (DEPLOYS_ALLOW_TRIGGER).");
+}
+
+/** Starts a production deployment of the branch head and marks the item as deploying (caller saves the snapshot). */
+async function startDeploy(item: DeployItem, actor: string): Promise<DeployResult> {
+  if (!item.head || item.repoId === null) throw new Error(`Can't deploy ${item.projectName}: its GitHub link or latest commit is unknown.`);
   const d = await vercel<{ id?: string; readyState?: string; inspectorUrl?: string | null }>(
     "/v13/deployments",
     { skipAutoDetectionConfirmation: 1 },
@@ -428,9 +429,49 @@ export async function deployToProduction(projectId: string, actor: string) {
     },
   );
   await audit(actor, "deploy.production", item.projectName, `${item.repo}@${item.branch} ${item.head.sha.slice(0, 7)} → ${d.id ?? "?"}`);
-
   item.status = "deploying";
   item.attempt = { state: d.readyState ?? "QUEUED", sha: item.head.sha, createdAt: Date.now(), inspectorUrl: d.inspectorUrl ?? null };
+  return { projectId: item.projectId, projectName: item.projectName, sha: item.head.sha, inspectorUrl: d.inspectorUrl ?? null };
+}
+
+/** Deploys the head of the production branch to production. Only projects from the last check are accepted. */
+export async function deployToProduction(projectId: string, actor: string) {
+  assertTriggerAllowed();
+  const snap = await readDeploySnapshot();
+  const item = snap?.items.find((i) => i.projectId === projectId);
+  if (!snap || !item) throw new Error("Project not found in the latest check. Click “Check now” and try again.");
+  const r = await startDeploy(item, actor);
   await setState(SNAPSHOT_KEY, JSON.stringify(snap));
-  return { projectName: item.projectName, sha: item.head.sha, inspectorUrl: d.inspectorUrl ?? null };
+  return r;
+}
+
+/** Projects a bulk deploy would include: "pending" = waiting for a deploy, "all" = every deployable project. */
+export const deployableFor = (scope: "pending" | "all") => (i: DeployItem) =>
+  Boolean(i.head && i.repoId !== null && i.status !== "deploying" && i.status !== "unknown") && (scope === "all" || needsDeploy(i));
+
+/**
+ * Deploys several projects one after another, from one snapshot read and one write, so bulk deploys
+ * can't overwrite each other's state. `skip` filters out projects (e.g. rate-limited ones) before deploying.
+ */
+export async function deployManyToProduction(scope: "pending" | "all", actor: string, skip: (projectId: string) => Promise<boolean> = async () => false) {
+  assertTriggerAllowed();
+  const snap = await readDeploySnapshot();
+  if (!snap) throw new Error("No check yet. Click “Check now” and try again.");
+  const targets = snap.items.filter(deployableFor(scope));
+  const started: DeployResult[] = [];
+  const failed: { projectName: string; error: string }[] = [];
+  const skipped: string[] = [];
+  for (const item of targets) {
+    if (await skip(item.projectId)) {
+      skipped.push(item.projectName);
+      continue;
+    }
+    try {
+      started.push(await startDeploy(item, actor));
+    } catch (err) {
+      failed.push({ projectName: item.projectName, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  if (started.length) await setState(SNAPSHOT_KEY, JSON.stringify(snap));
+  return { started, failed, skipped, total: targets.length };
 }

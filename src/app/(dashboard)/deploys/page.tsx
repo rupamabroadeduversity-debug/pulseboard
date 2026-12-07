@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, GitBranch, GitCommitHorizontal, Rocket } from "lucide-react";
-import { Card, CardHeader, EmptyState, PageHeader, PageSkeleton, StatTile, Table, Td, Th, buttonClass, cx } from "@/components/ui";
-import { CheckDeploysButton, CopyTextButton, DeployButton } from "@/components/actions-ui";
+import { Card, CardHeader, EmptyState, PageHeader, PageSkeleton, StatTile, buttonClass, cx } from "@/components/ui";
+import { CheckDeploysButton, CopyTextButton, DeployAllButton, DeployButton } from "@/components/actions-ui";
 import { integrations } from "@/lib/env";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import { requestNow } from "@/lib/now";
-import { deploySummaryText, getDeploySnapshot, needsDeploy, type DeployItem, type DeployStatus } from "@/lib/services/deploys";
+import { deployableFor, deploySummaryText, getDeploySnapshot, needsDeploy, type DeployItem, type DeployStatus } from "@/lib/services/deploys";
 
 export const metadata = { title: "Deploys" };
 
@@ -65,6 +65,8 @@ async function Content() {
     .map((d) => new Date(d))
     .sort((a, b) => a.getTime() - b.getTime())[0];
   const checked = snapshot ? new Date(snapshot.checkedAt) : null;
+  const deployPending = i.deployTrigger ? items.filter(deployableFor("pending")).map((x) => x.projectName) : [];
+  const deployAll = i.deployTrigger ? items.filter(deployableFor("all")).map((x) => x.projectName) : [];
 
   return (
     <div className="space-y-6">
@@ -94,7 +96,14 @@ async function Content() {
         <CardHeader
           title="Waiting for a production deploy"
           description="Newest commits first. Deploy the latest commit of the production branch."
-          action={snapshot ? <CopyTextButton text={deploySummaryText(snapshot, checked ? fmtDateTime(checked) : "now")} /> : null}
+          action={
+            snapshot ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <CopyTextButton text={deploySummaryText(snapshot, checked ? fmtDateTime(checked) : "now")} />
+                <DeployAllButton scope="pending" projects={deployPending} label={`Deploy all (${deployPending.length})`} />
+              </div>
+            ) : null
+          }
         />
         {todo.length ? (
           <ul className="divide-y divide-border">
@@ -130,48 +139,85 @@ async function Content() {
 
       {current.length ? (
         <Card>
-          <CardHeader title="Up to date" description="Production is on the latest commit of its branch" />
-          <Table>
-            <thead>
-              <tr>
-                <Th>Project</Th>
-                <Th>Repository</Th>
-                <Th>Live commit</Th>
-                <Th className="text-right">Deployed</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {current.map((item) => (
-                <tr key={item.projectId}>
-                  <Td>
-                    <ProjectName item={item} />
-                  </Td>
-                  <Td className="text-muted">
-                    {item.repo} · {item.branch}
-                  </Td>
-                  <Td>
-                    <span className="block max-w-md truncate">
-                      <code className="font-mono text-xs text-muted">{short(item.live?.sha ?? item.head?.sha)}</code>{" "}
-                      {item.head?.message ?? item.live?.message ?? ""}
-                    </span>
-                  </Td>
-                  <Td className="whitespace-nowrap text-right text-muted">{item.live ? timeAgo(new Date(item.live.createdAt), now) : "—"}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <CardHeader
+            title="Up to date"
+            description="Production is on the latest commit of its branch. Redeploy rebuilds that commit."
+            action={
+              <DeployAllButton
+                scope="all"
+                projects={deployAll}
+                label={`Redeploy all projects (${deployAll.length})`}
+                variant="secondary"
+              />
+            }
+          />
+          <ul className="divide-y divide-border">
+            {current.map((item) => (
+              <CurrentRow key={item.projectId} item={item} now={now} canDeploy={i.deployTrigger} />
+            ))}
+          </ul>
         </Card>
       ) : null}
     </div>
   );
 }
 
-function ProjectName({ item }: { item: DeployItem }) {
+/** One up-to-date project: wraps on small screens instead of scrolling sideways. */
+function CurrentRow({ item, now, canDeploy }: { item: DeployItem; now: number; canDeploy: boolean }) {
+  const sha = item.live?.sha ?? item.head?.sha;
+  const message = item.head?.message ?? item.live?.message ?? "";
   return (
-    <span className="inline-flex min-w-0 flex-col">
-      <span className="font-medium text-fg">{item.projectName}</span>
-      {item.domain ? <span className="truncate text-xs text-muted">{item.domain}</span> : null}
-    </span>
+    <li className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-6">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <CheckCircle2 className="size-4 shrink-0 text-good-text" aria-label="Up to date" />
+          <h3 className="truncate text-sm font-semibold text-fg">{item.projectName}</h3>
+          {item.domain ? (
+            <a
+              href={`https://${item.domain}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden min-w-0 truncate text-xs text-muted hover:text-fg hover:underline md:inline"
+            >
+              {item.domain}
+            </a>
+          ) : null}
+        </div>
+        <p className="mt-1 flex min-w-0 items-center gap-1.5 pl-6 text-xs text-muted">
+          <span className="shrink-0">{item.repo}</span>
+          <span aria-hidden>·</span>
+          <GitBranch className="size-3 shrink-0" aria-hidden />
+          <span className="shrink-0">{item.branch}</span>
+          <span aria-hidden className="hidden sm:inline">·</span>
+          {sha ? <code className="hidden shrink-0 font-mono text-subtle sm:inline">{short(sha)}</code> : null}
+          <span className="hidden min-w-0 truncate text-fg sm:inline" title={message}>
+            {message}
+          </span>
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-3 pl-6 sm:justify-end sm:pl-0">
+        <span className="text-xs whitespace-nowrap text-muted" title={item.live ? fmtDateTime(new Date(item.live.createdAt)) : undefined}>
+          {item.live ? `Deployed ${timeAgo(new Date(item.live.createdAt), now)}` : "—"}
+        </span>
+        <div className="flex items-center gap-2">
+          {item.dashboardUrl ? (
+            <a
+              href={item.dashboardUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClass("ghost", "sm")}
+              aria-label={`Open ${item.projectName} in Vercel`}
+              title="Open in Vercel"
+            >
+              <ExternalLink className="size-3.5" />
+            </a>
+          ) : null}
+          {canDeploy && item.head && item.repoId !== null ? (
+            <DeployButton projectId={item.projectId} projectName={item.projectName} sha={item.head.sha} label="Redeploy" variant="secondary" />
+          ) : null}
+        </div>
+      </div>
+    </li>
   );
 }
 

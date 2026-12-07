@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requestNow } from "@/lib/now";
-import { BarChart3, Bot, ExternalLink, FileText, MousePointerClick, Eye, Percent, Hash, Workflow, PenLine } from "lucide-react";
+import { BarChart3, ExternalLink, FileText, MousePointerClick, Eye, Percent, Hash, Workflow, PenLine } from "lucide-react";
 import {
   Badge,
   buttonClass,
@@ -105,9 +105,6 @@ async function SiteContent({ params }: { params: Promise<{ slug: string }> }) {
         <div className="flex gap-2">
           <Link href="/settings#sites" className={buttonClass("secondary")}>
             Edit site
-          </Link>
-          <Link href={`/agents?site=${site.slug}`} className={buttonClass("primary")}>
-            <Bot className="size-4" /> Ask about {site.name}
           </Link>
         </div>
       </div>

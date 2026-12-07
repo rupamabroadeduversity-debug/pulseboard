@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Bot, ExternalLink, FileText, PenLine } from "lucide-react";
-import { buttonClass, Card, CardHeader, PageSkeleton, StatusBadge } from "@/components/ui";
+import { ExternalLink, FileText, PenLine } from "lucide-react";
+import { Card, CardHeader, PageSkeleton, StatusBadge } from "@/components/ui";
 import { getRun } from "@/lib/db/queries";
 import { fmtDateTime, fmtDuration } from "@/lib/format";
 
@@ -54,16 +54,6 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           </h1>
           {run.summary ? <p className="mt-1 max-w-3xl text-sm text-muted">{run.summary}</p> : null}
         </div>
-        <Link
-          href={`/agents?site=${row.siteSlug}&prompt=${encodeURIComponent(
-            run.status === "failed"
-              ? `Run #${run.id} of "${row.automationName}" failed. Read its log, explain the cause and how to fix it.`
-              : `Summarise run #${run.id} of "${row.automationName}".`,
-          )}`}
-          className={buttonClass("primary")}
-        >
-          <Bot className="size-4" /> {run.status === "failed" ? "Diagnose with agent" : "Explain with agent"}
-        </Link>
       </div>
 
       <Card>

@@ -20,32 +20,13 @@ const schema = z.object({
   DATABASE_URL: z.string().default("file:./data/dashboard.db"),
   DATABASE_AUTH_TOKEN: z.string().optional(),
 
-  // Claude (Anthropic API)
+  // Claude (Anthropic API): optional, extracts headline metrics from GSC report docs imported by "Sync Drive"
   ANTHROPIC_API_KEY: z.string().optional(),
   CLAUDE_MODEL: z.string().default("claude-opus-5-5"),
-  CLAUDE_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),
-
-  // Codex (OpenAI API)
-  OPENAI_API_KEY: z.string().optional(),
-  CODEX_MODEL: z.string().default("gpt-5-codex"),
-
-  // Local CLI mode (self-hosted only): runs `claude -p` / `codex exec` on this machine
-  AGENT_CLI_ENABLED: bool,
-  CLAUDE_CLI_PATH: z.string().default("claude"),
-  CLAUDE_CLI_ARGS: z.string().default("-p --output-format text"),
-  CODEX_CLI_PATH: z.string().default("codex"),
-  CODEX_CLI_ARGS: z.string().default("exec -"),
-  AGENT_CLI_TIMEOUT_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 
   // Codex automations sync (reads ~/.codex on the machine running the dashboard)
   CODEX_HOME: z.string().optional(),
   CODEX_SYNC_INTERVAL_MIN: z.coerce.number().min(0).default(5),
-
-  // Agents may trigger automations via tool calls
-  AGENT_ALLOW_TRIGGERS: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((v) => v === "true"),
 
   // Google Drive (service account) for GSC report sync + reading report docs
   GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
@@ -64,6 +45,7 @@ const schema = z.object({
 export type Env = z.infer<typeof schema>;
 
 let cached: Env | undefined;
+
 
 /** Parsed, validated environment. Lazily evaluated so `next build` works without secrets. */
 export function env(): Env {
@@ -92,10 +74,6 @@ export function integrations() {
   return {
     auth: Boolean(e.DASHBOARD_PASSWORD && e.SESSION_SECRET),
     ingest: Boolean(e.INGEST_TOKEN),
-    claudeApi: Boolean(e.ANTHROPIC_API_KEY),
-    codexApi: Boolean(e.OPENAI_API_KEY),
-    // CLI mode spawns local programs: never on serverless hosts.
-    cli: e.AGENT_CLI_ENABLED && !process.env.VERCEL,
     hosted: Boolean(process.env.VERCEL),
     drive: Boolean(e.GOOGLE_SERVICE_ACCOUNT_EMAIL && e.GOOGLE_PRIVATE_KEY),
     deploys: Boolean(e.DEPLOYS_VERCEL_TOKEN),

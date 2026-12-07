@@ -16,7 +16,7 @@ import { HttpError, slugify, triggerAutomation, validateTriggerAuthEnv } from "@
 import { driveFileIdFromUrl, syncDriveReports } from "@/lib/services/drive";
 import { codexIsLocal, lastCodexPush, syncCodex as syncCodexService } from "@/lib/services/codex";
 import { deleteState, rateLimit } from "@/lib/services/state";
-import { deployToProduction, needsDeploy, refreshDeploys } from "@/lib/services/deploys";
+import { deployManyToProduction, deployToProduction, needsDeploy, refreshDeploys } from "@/lib/services/deploys";
 import { timeAgo } from "@/lib/format";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
@@ -340,10 +340,24 @@ export async function deployProject(projectId: string): Promise<ActionState> {
   }
 }
 
-// ---------- Agent sessions ----------
-
-export async function deleteAgentSession(id: string) {
-  await requireSession();
-  await db().delete(schema.agentSessions).where(eq(schema.agentSessions.id, id));
-  refresh();
+/** Deploys every pending project ("pending") or every project ("all") to production, one after another. */
+export async function deployProjects(scope: "pending" | "all"): Promise<ActionState> {
+  const { sub } = await requireSession();
+  if (scope !== "pending" && scope !== "all") return fail("Invalid scope.");
+  const wait = await rateLimit("deploy:bulk", 1, 60_000);
+  if (wait !== null) return fail(`A bulk deploy was just started. Try again in ${Math.ceil(wait / 1000)} s.`);
+  try {
+    // Projects deployed in the last minute are skipped, like the single Deploy button.
+    const r = await deployManyToProduction(scope, sub, async (id) => (await rateLimit(`deploy:${id}`, 1, 60_000)) !== null);
+    refresh();
+    if (!r.total) return { ok: true, message: scope === "pending" ? "Nothing is waiting for a deploy." : "No projects can be deployed." };
+    const parts = [`Deploying ${r.started.length} of ${r.total} project${r.total === 1 ? "" : "s"}${r.started.length ? `: ${r.started.map((x) => x.projectName).join(", ")}` : ""}.`];
+    if (r.skipped.length) parts.push(`Skipped (deployed in the last minute): ${r.skipped.join(", ")}.`);
+    if (r.failed.length) parts.push(`Failed: ${r.failed.map((f) => `${f.projectName} (${f.error})`).join("; ")}.`);
+    const msg = parts.join(" ");
+    return r.failed.length ? fail(msg) : { ok: true, message: msg };
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : "Deploy failed");
+  }
 }
+

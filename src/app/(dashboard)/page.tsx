@@ -5,7 +5,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
-  Bot,
   CalendarClock,
   ExternalLink,
   FileText,
@@ -53,14 +52,11 @@ export default function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Every site's blog and Search Console automations, GSC reports and agent activity in one place."
+        description="Every site's blog and Search Console automations, GSC reports and production deploys in one place."
         actions={
           <>
             <SyncCodexButton />
             <DriveSyncSlot />
-            <Link href="/agents" className={buttonClass("primary")}>
-              <Bot className="size-4" /> Ask Claude or Codex
-            </Link>
           </>
         }
       />
@@ -357,12 +353,6 @@ async function OverviewContent() {
                 ) : (
                   <span className="text-xs text-muted">No GSC report yet</span>
                 )}
-                <Link
-                  href={`/agents?site=${s.slug}`}
-                  className="shrink-0 text-xs text-muted hover:text-fg"
-                >
-                  Ask agent →
-                </Link>
               </div>
             </Card>
           );
@@ -394,7 +384,7 @@ async function OverviewContent() {
         <Card className="xl:col-span-2">
           <CardHeader
             title="Activity"
-            description="Dashboard actions and agent commands"
+            description="Dashboard actions and automation events"
           />
           {activity.length ? (
             <ul className="divide-y divide-border">

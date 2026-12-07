@@ -4,8 +4,8 @@ import { useActionState, useEffect, useRef, useState, useTransition, type ReactN
 import { Check, CheckCircle2, Copy, Loader2, Play, RefreshCw, Rocket, Trash2, XCircle } from "lucide-react";
 import {
   checkDeploys,
-  deleteAgentSession,
   deployProject,
+  deployProjects,
   deleteAutomation,
   deleteReport,
   deleteSite,
@@ -87,26 +87,77 @@ export function CheckDeploysButton() {
   return <SyncButton label="Check now" action={checkDeploys} />;
 }
 
-export function DeployButton({ projectId, projectName, sha }: { projectId: string; projectName: string; sha: string }) {
+export function DeployButton({
+  projectId,
+  projectName,
+  sha,
+  label = "Deploy",
+  variant = "primary",
+}: {
+  projectId: string;
+  projectName: string;
+  sha: string;
+  label?: string;
+  variant?: "primary" | "secondary";
+}) {
   const [pending, start] = useTransition();
   const [flash, setFlash] = useFlash();
   return (
     <div className="relative inline-block">
       <Button
         size="sm"
-        variant="primary"
+        variant={variant}
         disabled={pending}
         onClick={() => {
-          if (confirm(`Deploy ${projectName} (${sha.slice(0, 7)}) to production?`)) {
+          if (confirm(`${label} ${projectName} (${sha.slice(0, 7)}) to production?`)) {
             start(async () => setFlash(await deployProject(projectId)));
           }
         }}
       >
         {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-        Deploy
+        {label}
       </Button>
       {flash ? (
         <div className="absolute right-0 top-10 z-20 w-72">
+          <Notice state={flash} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Deploys several projects in one click: every pending one, or every project. */
+export function DeployAllButton({
+  scope,
+  projects,
+  label,
+  variant = "primary",
+}: {
+  scope: "pending" | "all";
+  projects: string[];
+  label: string;
+  variant?: "primary" | "secondary";
+}) {
+  const [pending, start] = useTransition();
+  const [flash, setFlash] = useFlash();
+  if (!projects.length) return null;
+  return (
+    <div className="relative inline-block">
+      <Button
+        variant={variant}
+        disabled={pending}
+        onClick={() => {
+          const list = projects.map((p) => `• ${p}`).join("\n");
+          if (confirm(`Deploy ${projects.length} project${projects.length === 1 ? "" : "s"} to production?\n\n${list}`)) {
+            start(async () => setFlash(await deployProjects(scope)));
+          }
+        }}
+      >
+        {pending ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
+        {label}
+      </Button>
+      {flash ? (
+        <div className="absolute right-0 top-11 z-20 w-80">
           <Notice state={flash} />
         </div>
       ) : null}
@@ -162,7 +213,6 @@ const deleters = {
   site: deleteSite,
   automation: deleteAutomation,
   report: deleteReport,
-  session: deleteAgentSession,
 } as const;
 
 export function DeleteButton({
@@ -300,7 +350,7 @@ export function AutomationForm({
         <Input name="description" defaultValue={a?.description} />
       </Field>
       <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:col-span-2 sm:grid-cols-[1fr_120px]">
-        <legend className="px-1 text-xs font-medium text-muted">Trigger (optional) — enables “Run now” and agent triggers</legend>
+        <legend className="px-1 text-xs font-medium text-muted">Trigger (optional) — enables “Run now”</legend>
         <Field label="Trigger URL" hint="Webhook, GitHub workflow_dispatch, n8n, Make, Zapier…">
           <Input name="triggerUrl" defaultValue={a?.triggerUrl} placeholder="https://api.github.com/repos/org/repo/actions/workflows/seo.yml/dispatches" />
         </Field>

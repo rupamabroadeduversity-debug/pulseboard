@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "./index";
 import type { AutomationKind, RunStatus } from "./schema";
 
-const { sites, automations, runs, reports, auditLog, agentSessions, agentMessages } = schema;
+const { sites, automations, runs, reports, auditLog } = schema;
 
 // ---------- Sites ----------
 
@@ -230,23 +230,6 @@ export async function listAudit(limit = 20) {
 
 export async function audit(actor: string, action: string, target = "", detail = "") {
   await db().insert(auditLog).values({ actor, action, target, detail: detail.slice(0, 2000) });
-}
-
-// ---------- Agent sessions ----------
-
-export async function listAgentSessions(limit = 30) {
-  return db().select().from(agentSessions).orderBy(desc(agentSessions.updatedAt)).limit(limit);
-}
-
-export async function getAgentSession(id: string) {
-  const [session] = await db().select().from(agentSessions).where(eq(agentSessions.id, id)).limit(1);
-  if (!session) return null;
-  const messages = await db()
-    .select()
-    .from(agentMessages)
-    .where(eq(agentMessages.sessionId, id))
-    .orderBy(agentMessages.id);
-  return { session, messages };
 }
 
 export async function automationsByIds(ids: number[]) {

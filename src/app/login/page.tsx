@@ -12,7 +12,7 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center text-center">
           <LogoMark size={48} className="mb-4" />
           <h1 className="text-xl font-semibold tracking-tight text-fg">{BRAND.name}</h1>
-          <p className="mt-1 text-sm text-muted">Sign in to view automations, GSC reports and agents.</p>
+          <p className="mt-1 text-sm text-muted">Sign in to view automations, GSC reports and deploys.</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-6 shadow-card">
           <Suspense>
