@@ -60,9 +60,14 @@ let cached: Env | undefined;
 /** Parsed, validated environment. Lazily evaluated so `next build` works without secrets. */
 export function env(): Env {
   if (!cached) {
-    const parsed = schema.safeParse(process.env);
+    const parsed = schema.safeParse({
+      ...process.env,
+      // Vercel's Turso integration names these TURSO_DATABASE_URL / TURSO_AUTH_TOKEN; accept either.
+      DATABASE_URL: process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL || undefined,
+      DATABASE_AUTH_TOKEN: process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN || undefined,
+    });
     if (parsed.success && process.env.VERCEL && parsed.data.DATABASE_URL.startsWith("file:")) {
-      throw new Error("Invalid environment configuration: DATABASE_URL must be a libsql:// (Turso) URL on Vercel.");
+      throw new Error("Invalid environment configuration: set DATABASE_URL (or install the Turso integration) to a libsql:// URL on Vercel.");
     }
     if (!parsed.success) {
       const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
