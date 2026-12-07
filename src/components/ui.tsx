@@ -68,12 +68,13 @@ export function PageHeader({
   );
 }
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive";
 const buttonStyles: Record<ButtonVariant, string> = {
   primary: "bg-accent text-white hover:bg-accent-hover border-transparent",
   secondary: "bg-surface text-fg border-border-strong hover:bg-surface-2",
   ghost: "bg-transparent text-muted border-transparent hover:bg-surface-2 hover:text-fg",
   danger: "bg-surface text-bad-text border-border-strong hover:bg-bad-soft",
+  destructive: "bg-bad text-white border-transparent hover:brightness-110",
 };
 
 export function buttonClass(variant: ButtonVariant = "secondary", size: "sm" | "md" = "md") {

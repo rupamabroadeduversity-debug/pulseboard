@@ -209,12 +209,27 @@ async function listProjects(): Promise<Project[]> {
   return out;
 }
 
+/** A deployment that is actually serving production (not blocked, failed, building or staged-only). */
+const isLive = (d: Deployment) => d.state === "READY" && d.substate !== "STAGED";
+
+/**
+ * Production deployments, newest first. Pages further back (up to 100) until one that went live is found,
+ * since a run of blocked pushes can push the live deployment off the first page.
+ */
 async function productionDeployments(projectId: string): Promise<Deployment[]> {
-  const r = await vercel<{ deployments?: unknown[] }>("/v7/deployments", { projectId, target: "production", limit: 20 });
-  return (r.deployments ?? []).flatMap((d) => {
-    const parsed = deploymentSchema.safeParse(d);
-    return parsed.success && parsed.data.id ? [parsed.data] : [];
-  });
+  const out: Deployment[] = [];
+  let until: number | undefined;
+  for (let page = 0; page < 5; page++) {
+    const r = await vercel<{ deployments?: unknown[] }>("/v7/deployments", { projectId, target: "production", limit: 20, until });
+    const list = (r.deployments ?? []).flatMap((d) => {
+      const parsed = deploymentSchema.safeParse(d);
+      return parsed.success && parsed.data.id ? [parsed.data] : [];
+    });
+    out.push(...list);
+    if (list.length < 20 || list.some(isLive)) break;
+    until = list.at(-1)!.createdAt;
+  }
+  return out;
 }
 
 async function getDeployment(id: string): Promise<Deployment | null> {
@@ -278,12 +293,12 @@ async function checkProject(p: Project, teamSlug: string | null): Promise<Deploy
 
   try {
     const deployments = await productionDeployments(p.id);
-    // The live deployment is the one production points at (it can be older after a rollback).
-    const liveId = p.targets?.production?.id;
-    const live =
-      (liveId ? (deployments.find((d) => d.id === liveId) ?? (await getDeployment(liveId))) : null) ??
-      deployments.find((d) => d.state === "READY" && d.substate !== "STAGED") ??
-      null;
+    // targets.production is the newest production *attempt*, which can be a BLOCKED or failed deployment.
+    // Use it only if it actually went live (it can be older than the newest READY one after a rollback);
+    // otherwise production is still served by the newest deployment that went live.
+    const targetId = p.targets?.production?.id;
+    const target = targetId ? (deployments.find((d) => d.id === targetId) ?? (await getDeployment(targetId))) : null;
+    const live = (target && isLive(target) ? target : null) ?? deployments.find(isLive) ?? null;
     if (live) {
       item.live = { sha: live.sha, message: live.message, createdAt: live.createdAt, inspectorUrl: live.inspectorUrl, source: live.source };
       if (!item.domain) item.domain = live.alias.find((a) => !a.endsWith(".vercel.app")) ?? live.alias[0] ?? null;

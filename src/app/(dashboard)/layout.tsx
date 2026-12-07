@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { LogOut } from "lucide-react";
+import { FeedbackProvider } from "@/components/feedback";
 import { Logo } from "@/components/logo";
 import { ActiveNavLinks, MobileNav, NavLinks, SiteLink, ThemeToggle } from "@/components/nav";
 import { Skeleton } from "@/components/ui";
@@ -112,7 +113,9 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <FeedbackProvider>{children}</FeedbackProvider>
+      </main>
     </div>
   );
 }

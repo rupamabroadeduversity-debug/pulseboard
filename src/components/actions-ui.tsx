@@ -18,6 +18,7 @@ import {
   type ActionState,
 } from "@/lib/actions";
 import type { Automation, Site } from "@/lib/db/schema";
+import { useActionToast, useFeedback } from "./feedback";
 import { Button, Field, Input, Select, Textarea, cx } from "./ui";
 
 export function Notice({ state }: { state: ActionState | null }) {
@@ -38,91 +39,101 @@ export function Notice({ state }: { state: ActionState | null }) {
   );
 }
 
-/** Small floating notice for one-click actions. */
-function useFlash() {
-  const [state, setState] = useState<ActionState | null>(null);
-  useEffect(() => {
-    if (!state) return;
-    const t = setTimeout(() => setState(null), 6000);
-    return () => clearTimeout(t);
-  }, [state]);
-  return [state, setState] as const;
-}
-
 export function SyncDriveButton() {
-  return <SyncButton label="Sync Drive" action={syncDrive} />;
+  return <SyncButton label="Sync Drive" action={syncDrive} titles={{ success: "Drive synced", error: "Drive sync failed" }} />;
 }
 
 export function SyncCodexButton({ variant = "secondary" }: { variant?: "primary" | "secondary" }) {
-  return <SyncButton label="Sync Codex" action={syncCodex} variant={variant} />;
+  return (
+    <SyncButton label="Sync Codex" action={syncCodex} variant={variant} titles={{ success: "Codex data is up to date", warning: "Codex agent looks offline", error: "Codex sync failed" }} />
+  );
 }
 
 function SyncButton({
   label,
   action,
   variant,
+  titles,
 }: {
   label: string;
   action: () => Promise<ActionState>;
   variant?: "primary" | "secondary";
+  titles: { success: string; error: string; warning?: string };
 }) {
   const [pending, start] = useTransition();
-  const [flash, setFlash] = useFlash();
+  const report = useActionToast();
   return (
-    <div className="relative">
-      <Button variant={variant} onClick={() => start(async () => setFlash(await action()))} disabled={pending}>
-        {pending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-        {label}
-      </Button>
-      {flash ? (
-        <div className="absolute right-0 top-11 z-20 w-72">
-          <Notice state={flash} />
-        </div>
-      ) : null}
-    </div>
+    <Button variant={variant} onClick={() => start(async () => void report(await action(), titles))} disabled={pending} aria-busy={pending}>
+      {pending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+      {label}
+    </Button>
   );
 }
 
 export function CheckDeploysButton() {
-  return <SyncButton label="Check now" action={checkDeploys} />;
+  return (
+    <SyncButton
+      label="Check now"
+      action={checkDeploys}
+      titles={{ success: "Deploy check complete", error: "Couldn't check deploys", warning: "Deploy check complete" }}
+    />
+  );
 }
+
+const shortSha = (sha: string) => sha.slice(0, 7);
 
 export function DeployButton({
   projectId,
   projectName,
   sha,
+  commitMessage,
+  pendingCount,
   label = "Deploy",
   variant = "primary",
 }: {
   projectId: string;
   projectName: string;
   sha: string;
+  commitMessage?: string | null;
+  pendingCount?: number;
   label?: string;
   variant?: "primary" | "secondary";
 }) {
   const [pending, start] = useTransition();
-  const [flash, setFlash] = useFlash();
+  const { confirm } = useFeedback();
+  const report = useActionToast();
+  const redeploy = label.toLowerCase().startsWith("re");
   return (
-    <div className="relative inline-block">
-      <Button
-        size="sm"
-        variant={variant}
-        disabled={pending}
-        onClick={() => {
-          if (confirm(`${label} ${projectName} (${sha.slice(0, 7)}) to production?`)) {
-            start(async () => setFlash(await deployProject(projectId)));
-          }
-        }}
-      >
-        {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-        {label}
-      </Button>
-      {flash ? (
-        <div className="absolute right-0 top-10 z-20 w-72">
-          <Notice state={flash} />
-        </div>
-      ) : null}
-    </div>
+    <Button
+      size="sm"
+      variant={variant}
+      disabled={pending}
+      aria-busy={pending}
+      onClick={async () => {
+        const ok = await confirm({
+          tone: "warning",
+          icon: Rocket,
+          title: `${redeploy ? "Redeploy" : "Deploy"} ${projectName} to production?`,
+          description: (
+            <>
+              Builds <code className="font-mono text-fg">{shortSha(sha)}</code>
+              {commitMessage ? <> “{commitMessage}”</> : null} and makes it live
+              {pendingCount ? ` (${pendingCount} commit${pendingCount === 1 ? "" : "s"} not yet in production)` : ""}.
+              {redeploy ? " Production is already on this commit; this rebuilds it." : ""}
+            </>
+          ),
+          confirmLabel: redeploy ? "Redeploy" : "Deploy to production",
+        });
+        if (ok) {
+          start(async () =>
+            void report(await deployProject(projectId), { success: "Deploy started", error: `Couldn't deploy ${projectName}` }),
+          );
+        }
+      }}
+    >
+      {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+      {label}
+    </Button>
   );
 }
 
@@ -139,34 +150,43 @@ export function DeployAllButton({
   variant?: "primary" | "secondary";
 }) {
   const [pending, start] = useTransition();
-  const [flash, setFlash] = useFlash();
+  const { confirm } = useFeedback();
+  const report = useActionToast();
   if (!projects.length) return null;
+  const n = `${projects.length} project${projects.length === 1 ? "" : "s"}`;
   return (
-    <div className="relative inline-block">
-      <Button
-        variant={variant}
-        disabled={pending}
-        onClick={() => {
-          const list = projects.map((p) => `• ${p}`).join("\n");
-          if (confirm(`Deploy ${projects.length} project${projects.length === 1 ? "" : "s"} to production?\n\n${list}`)) {
-            start(async () => setFlash(await deployProjects(scope)));
-          }
-        }}
-      >
-        {pending ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
-        {label}
-      </Button>
-      {flash ? (
-        <div className="absolute right-0 top-11 z-20 w-80">
-          <Notice state={flash} />
-        </div>
-      ) : null}
-    </div>
+    <Button
+      variant={variant}
+      disabled={pending}
+      aria-busy={pending}
+      onClick={async () => {
+        const ok = await confirm({
+          tone: "warning",
+          icon: Rocket,
+          title: scope === "all" ? `Redeploy all ${n}?` : `Deploy ${n} to production?`,
+          description:
+            scope === "all"
+              ? "Starts a production build for every project below, one after another. Sites stay on their current version until each build is ready."
+              : "Deploys the latest commit of each project's production branch, one after another.",
+          items: projects,
+          confirmLabel: scope === "all" ? `Redeploy ${n}` : `Deploy ${n}`,
+        });
+        if (ok) {
+          start(async () =>
+            void report(await deployProjects(scope), { success: "Deploys started", warning: "Some deploys didn't start", error: "Deploy failed" }),
+          );
+        }
+      }}
+    >
+      {pending ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
+      {label}
+    </Button>
   );
 }
 
 export function CopyTextButton({ text, label = "Copy list" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const { toast } = useFeedback();
   useEffect(() => {
     if (!copied) return;
     const t = setTimeout(() => setCopied(false), 2000);
@@ -175,7 +195,15 @@ export function CopyTextButton({ text, label = "Copy list" }: { text: string; la
   return (
     <Button
       variant="secondary"
-      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => {
+            setCopied(true);
+            toast({ tone: "success", title: "Copied to clipboard", message: "Paste it into chat or email." });
+          },
+          () => toast({ tone: "error", title: "Couldn't copy", message: "Your browser blocked clipboard access." }),
+        )
+      }
     >
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       {copied ? "Copied" : label}
@@ -183,29 +211,30 @@ export function CopyTextButton({ text, label = "Copy list" }: { text: string; la
   );
 }
 
-export function RunNowButton({ id, disabled, size = "sm" }: { id: number; disabled?: boolean; size?: "sm" | "md" }) {
+export function RunNowButton({ id, name, disabled, size = "sm" }: { id: number; name?: string; disabled?: boolean; size?: "sm" | "md" }) {
   const [pending, start] = useTransition();
-  const [flash, setFlash] = useFlash();
+  const { confirm } = useFeedback();
+  const report = useActionToast();
   return (
-    <div className="relative inline-block">
-      <Button
-        size={size}
-        variant="secondary"
-        disabled={disabled || pending}
-        title={disabled ? "Configure a trigger URL to run from the dashboard" : "Trigger this automation now"}
-        onClick={() => {
-          if (confirm("Trigger this automation now?")) start(async () => setFlash(await runAutomationNow(id)));
-        }}
-      >
-        {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-        Run now
-      </Button>
-      {flash ? (
-        <div className="absolute right-0 top-10 z-20 w-72">
-          <Notice state={flash} />
-        </div>
-      ) : null}
-    </div>
+    <Button
+      size={size}
+      variant="secondary"
+      disabled={disabled || pending}
+      aria-busy={pending}
+      title={disabled ? "Configure a trigger URL to run from the dashboard" : "Trigger this automation now"}
+      onClick={async () => {
+        const ok = await confirm({
+          icon: Play,
+          title: name ? `Run ${name} now?` : "Run this automation now?",
+          description: "Calls the automation's trigger URL immediately, outside its schedule.",
+          confirmLabel: "Run now",
+        });
+        if (ok) start(async () => void report(await runAutomationNow(id), { success: "Automation triggered", error: "Trigger failed" }));
+      }}
+    >
+      {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+      Run now
+    </Button>
   );
 }
 
@@ -214,6 +243,8 @@ const deleters = {
   automation: deleteAutomation,
   report: deleteReport,
 } as const;
+
+const KIND_LABEL = { site: "site", automation: "automation", report: "report" } as const;
 
 export function DeleteButton({
   kind,
@@ -227,15 +258,31 @@ export function DeleteButton({
   confirmText: string;
 }) {
   const [pending, start] = useTransition();
+  const { confirm, toast } = useFeedback();
   return (
     <Button
       size="sm"
       variant={label ? "danger" : "ghost"}
       disabled={pending}
-      aria-label={label ?? "Delete"}
-      title={label ?? "Delete"}
-      onClick={() => {
-        if (confirm(confirmText)) start(() => (deleters[kind] as (x: typeof id) => Promise<void>)(id));
+      aria-busy={pending}
+      aria-label={label ?? `Delete ${KIND_LABEL[kind]}`}
+      title={label ?? `Delete ${KIND_LABEL[kind]}`}
+      onClick={async () => {
+        const ok = await confirm({
+          tone: "danger",
+          title: `Delete this ${KIND_LABEL[kind]}?`,
+          description: <>{confirmText} This can&apos;t be undone.</>,
+          confirmLabel: "Delete",
+        });
+        if (!ok) return;
+        start(async () => {
+          try {
+            await (deleters[kind] as (x: typeof id) => Promise<void>)(id);
+            toast({ tone: "success", title: `${KIND_LABEL[kind][0].toUpperCase()}${KIND_LABEL[kind].slice(1)} deleted` });
+          } catch (err) {
+            toast({ tone: "error", title: "Couldn't delete", message: err instanceof Error ? err.message : "Please try again." });
+          }
+        });
       }}
     >
       {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
@@ -244,14 +291,19 @@ export function DeleteButton({
   );
 }
 
-function useResetOnSuccess(state: ActionState | null, onSuccess?: () => void) {
+/** Success → toast (and reset/close the form); errors stay inline next to the submit button. */
+function useFormResult(state: ActionState | null, successTitle: string, onSuccess?: () => void) {
   const ref = useRef<HTMLFormElement>(null);
+  const { toast } = useFeedback();
   useEffect(() => {
     if (state?.ok) {
       ref.current?.reset();
+      toast({ tone: "success", title: successTitle, message: state.message });
       onSuccess?.();
     }
-  }, [state, onSuccess]);
+    // Only react to a new result, not to label or callback identity changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   return ref;
 }
 
@@ -268,7 +320,7 @@ function Submit({ pending, children }: { pending: boolean; children: ReactNode }
 
 export function SiteForm({ site, onDone }: { site?: Site; onDone?: () => void }) {
   const [state, action, pending] = useActionState(saveSite, null);
-  const ref = useResetOnSuccess(state, onDone);
+  const ref = useFormResult(state, site ? "Site saved" : "Site added", onDone);
   return (
     <form ref={site ? undefined : ref} action={action} className="grid gap-4 sm:grid-cols-2">
       {site ? <input type="hidden" name="id" value={site.id} /> : null}
@@ -295,7 +347,7 @@ export function SiteForm({ site, onDone }: { site?: Site; onDone?: () => void })
       </Field>
       <div className="flex items-center gap-3 sm:col-span-2">
         <Submit pending={pending}>{site ? "Save site" : "Add site"}</Submit>
-        <Notice state={state} />
+        <Notice state={state?.ok ? null : state} />
       </div>
     </form>
   );
@@ -313,7 +365,7 @@ export function AutomationForm({
   onDone?: () => void;
 }) {
   const [state, action, pending] = useActionState(saveAutomation, null);
-  const ref = useResetOnSuccess(state, onDone);
+  const ref = useFormResult(state, automation ? "Automation saved" : "Automation added", onDone);
   const a = automation;
   return (
     <form ref={a ? undefined : ref} action={action} className="grid gap-4 sm:grid-cols-2">
@@ -388,7 +440,7 @@ export function AutomationForm({
       </label>
       <div className="flex items-center gap-3 sm:col-span-2">
         <Submit pending={pending}>{a ? "Save automation" : "Add automation"}</Submit>
-        <Notice state={state} />
+        <Notice state={state?.ok ? null : state} />
       </div>
     </form>
   );
@@ -398,7 +450,7 @@ export function AutomationForm({
 
 export function ReportForm({ sites, defaultSiteId }: { sites: Site[]; defaultSiteId?: number }) {
   const [state, action, pending] = useActionState(saveReport, null);
-  const ref = useResetOnSuccess(state);
+  const ref = useFormResult(state, "Report added");
   return (
     <form ref={ref} action={action} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Site">
@@ -442,7 +494,7 @@ export function ReportForm({ sites, defaultSiteId }: { sites: Site[]; defaultSit
       </Field>
       <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-4">
         <Submit pending={pending}>Add report</Submit>
-        <Notice state={state} />
+        <Notice state={state?.ok ? null : state} />
       </div>
     </form>
   );

@@ -213,7 +213,14 @@ function CurrentRow({ item, now, canDeploy }: { item: DeployItem; now: number; c
             </a>
           ) : null}
           {canDeploy && item.head && item.repoId !== null ? (
-            <DeployButton projectId={item.projectId} projectName={item.projectName} sha={item.head.sha} label="Redeploy" variant="secondary" />
+            <DeployButton
+              projectId={item.projectId}
+              projectName={item.projectName}
+              sha={item.head.sha}
+              commitMessage={item.head.message}
+              label="Redeploy"
+              variant="secondary"
+            />
           ) : null}
         </div>
       </div>
@@ -255,7 +262,13 @@ function PendingRow({ item, now, canDeploy }: { item: DeployItem; now: number; c
             </a>
           ) : null}
           {canDeploy && item.head && item.status !== "deploying" ? (
-            <DeployButton projectId={item.projectId} projectName={item.projectName} sha={item.head.sha} />
+            <DeployButton
+              projectId={item.projectId}
+              projectName={item.projectName}
+              sha={item.head.sha}
+              commitMessage={item.head.message}
+              pendingCount={item.pendingCount}
+            />
           ) : null}
         </div>
       </div>

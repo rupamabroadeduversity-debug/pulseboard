@@ -19,7 +19,8 @@ import { deleteState, rateLimit } from "@/lib/services/state";
 import { deployManyToProduction, deployToProduction, needsDeploy, refreshDeploys } from "@/lib/services/deploys";
 import { timeAgo } from "@/lib/format";
 
-export type ActionState = { ok?: boolean; error?: string; message?: string };
+/** `tone: "warning"` marks a partial success (e.g. some projects deployed, some failed). */
+export type ActionState = { ok?: boolean; error?: string; message?: string; tone?: "warning" };
 
 const fail = (error: string): ActionState => ({ ok: false, error });
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -290,9 +291,12 @@ export async function syncCodex(): Promise<ActionState> {
       // Hosted dashboard: the Codex agent on the PC pushes data; report when it last did.
       refresh();
       const last = await lastCodexPush();
-      return last
-        ? { ok: true, message: `Codex data is pushed by the agent on ${last.source}. Last update ${timeAgo(new Date(last.at))}.` }
-        : fail("No Codex data yet. Start the Codex agent on the PC that runs Codex (see README → Codex agent).");
+      if (!last) return fail("No Codex data yet. Start the Codex agent on the PC that runs Codex (see README → Codex agent).");
+      const ago = timeAgo(new Date(last.at));
+      // The agent pushes every 5 minutes; much older means the PC is off or the agent stopped.
+      return Date.now() - last.at > 15 * 60_000
+        ? { ok: true, tone: "warning", message: `Last update from ${last.source} was ${ago}. Check that the PC is on and the Codex agent is running.` }
+        : { ok: true, message: `Showing the latest data from ${last.source} (updated ${ago}). The agent pushes every 5 minutes.` };
     }
     const r = await syncCodexService(sub);
     refresh();
@@ -355,7 +359,8 @@ export async function deployProjects(scope: "pending" | "all"): Promise<ActionSt
     if (r.skipped.length) parts.push(`Skipped (deployed in the last minute): ${r.skipped.join(", ")}.`);
     if (r.failed.length) parts.push(`Failed: ${r.failed.map((f) => `${f.projectName} (${f.error})`).join("; ")}.`);
     const msg = parts.join(" ");
-    return r.failed.length ? fail(msg) : { ok: true, message: msg };
+    if (!r.started.length) return r.failed.length ? fail(msg) : { ok: true, tone: "warning", message: msg };
+    return r.failed.length || r.skipped.length ? { ok: true, tone: "warning", message: msg } : { ok: true, message: msg };
   } catch (err) {
     return fail(err instanceof Error ? err.message : "Deploy failed");
   }

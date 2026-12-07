@@ -98,7 +98,7 @@ async function Content() {
                     {isCodex(a) && !a.triggerUrl ? (
                       <span className="whitespace-nowrap text-xs text-subtle">Scheduled in Codex</span>
                     ) : (
-                      <RunNowButton id={a.id} disabled={!a.triggerUrl || !a.enabled} />
+                      <RunNowButton id={a.id} name={a.name} disabled={!a.triggerUrl || !a.enabled} />
                     )}
                   </Td>
                 </tr>

@@ -62,7 +62,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           <p className="mt-1 text-sm text-muted">{a.description || "No description"}</p>
         </div>
         <div className="flex gap-2">
-          {codex && !a.triggerUrl ? <SyncCodexButton /> : <RunNowButton id={a.id} size="md" disabled={!a.triggerUrl || !a.enabled} />}
+          {codex && !a.triggerUrl ? <SyncCodexButton /> : <RunNowButton id={a.id} name={a.name} size="md" disabled={!a.triggerUrl || !a.enabled} />}
         </div>
       </div>
 
