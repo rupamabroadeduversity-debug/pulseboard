@@ -1,26 +1,51 @@
 {
-  "name": "seo-command-center",
+  "name": "pulseboard",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:studio": "drizzle-kit studio",
+    "gen:secrets": "node scripts/gen-secrets.mjs",
+    "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
+    "vercel-build": "npm run db:migrate && next build",
+    "codex:agent": "tsx --env-file-if-exists=.env.codex-agent scripts/codex-agent.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@libsql/client": "^0.18.0",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "google-auth-library": "^11.3.4",
+    "jose": "^6.3.0",
+    "lucide-react": "^1.88.0",
     "next": "16.5.0",
+    "openai": "^7.71.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "server-only": "^0.0.1",
+    "smol-toml": "^1.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }
