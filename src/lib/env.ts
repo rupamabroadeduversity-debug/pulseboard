@@ -51,6 +51,14 @@ const schema = z.object({
   GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional(),
   GOOGLE_PRIVATE_KEY: z.string().optional(),
   GSC_DRIVE_FOLDER_ID: z.string().optional(),
+
+  // Deploy tracking: lists Vercel projects whose production deployment is behind GitHub
+  DEPLOYS_VERCEL_TOKEN: z.string().optional(),
+  DEPLOYS_VERCEL_TEAM: z.string().optional(), // team ID (team_…) or team slug
+  DEPLOYS_GITHUB_TOKEN: z.string().optional(), // read-only access to the repositories
+  DEPLOYS_GITHUB_OWNERS: z.string().default("pantech-software"), // comma-separated; empty = every GitHub-linked project
+  DEPLOYS_ALLOW_TRIGGER: bool, // shows a "Deploy to production" button
+  DEPLOYS_STALE_MIN: z.coerce.number().min(1).default(5),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -90,6 +98,8 @@ export function integrations() {
     cli: e.AGENT_CLI_ENABLED && !process.env.VERCEL,
     hosted: Boolean(process.env.VERCEL),
     drive: Boolean(e.GOOGLE_SERVICE_ACCOUNT_EMAIL && e.GOOGLE_PRIVATE_KEY),
+    deploys: Boolean(e.DEPLOYS_VERCEL_TOKEN),
+    deployTrigger: Boolean(e.DEPLOYS_VERCEL_TOKEN && e.DEPLOYS_ALLOW_TRIGGER),
     codex: existsSync(path.join(codexHome(), "automations")),
     database: e.DATABASE_URL.startsWith("file:") ? "Local SQLite" : "Remote libSQL",
   };

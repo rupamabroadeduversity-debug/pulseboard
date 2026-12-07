@@ -6,6 +6,7 @@ import { getOverview, getReport, getRun, listAutomations, listBlogPosts, listRep
 import { nextRun } from "@/lib/schedule";
 import { resolveSite, triggerAutomation } from "@/lib/services/runs";
 import { exportDocText } from "@/lib/services/drive";
+import { getDeploySnapshot } from "@/lib/services/deploys";
 
 /**
  * Provider-neutral tools the Claude and Codex consoles can call. Each tool validates its own
@@ -213,6 +214,34 @@ const baseTools: AgentTool[] = [
       }));
     },
   ),
+  tool(
+    "list_pending_deploys",
+    "Vercel projects whose production deployment is behind their GitHub branch: commits not yet live, who pushed them, and whether the last deploy was blocked or failed. Status 'current' means production is up to date.",
+    z.object({ include_up_to_date: z.boolean().optional() }),
+    async ({ include_up_to_date }) => {
+      if (!integrations().deploys) throw new Error("Deploy tracking is not configured (DEPLOYS_VERCEL_TOKEN).");
+      const { snapshot, error } = await getDeploySnapshot();
+      if (!snapshot) throw new Error(error ?? "No deploy check has run yet.");
+      return {
+        checkedAt: new Date(snapshot.checkedAt).toISOString(),
+        error,
+        projects: snapshot.items
+          .filter((i) => include_up_to_date || i.status !== "current")
+          .map((i) => ({
+            project: i.projectName,
+            repo: i.repo,
+            branch: i.branch,
+            status: i.status,
+            commitsNotLive: i.pendingCount,
+            liveCommit: i.live?.sha?.slice(0, 7) ?? null,
+            latestCommit: i.head ? { sha: i.head.sha.slice(0, 7), message: i.head.message, author: i.head.author, date: i.head.date } : null,
+            pendingCommits: i.commits.slice(0, 10).map((c) => `${c.sha.slice(0, 7)} ${c.message} (${c.author})`),
+            vercel: i.dashboardUrl,
+            error: i.error,
+          })),
+      };
+    },
+  ),
 ];
 
 const triggerTool = tool(
@@ -251,7 +280,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
 export const SYSTEM_PROMPT = `You are the operations assistant inside "${BRAND.name}", a private dashboard that tracks blog automations (run in Codex) and Google Search Console (GSC) reports for the owner's websites.
 
 What you can see and do:
-- Live dashboard data through tools: sites, automations and their run history and logs, and GSC report documents stored in Google Drive.
+- Live dashboard data through tools: sites, automations and their run history and logs, GSC report documents stored in Google Drive, and Vercel projects waiting for a production deploy (list_pending_deploys).
 - Start an automation run with trigger_automation, when that tool is available and the user asks for it.
 
 How to work:

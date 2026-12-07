@@ -119,6 +119,11 @@ curl -X POST ${origin}/api/v1/runs \\
             label="Google Drive"
             detail="GOOGLE_SERVICE_ACCOUNT_EMAIL + GOOGLE_PRIVATE_KEY. Share each GSC folder with the service account (Viewer)."
           />
+          <Check
+            ok={i.deploys}
+            label="Deploy tracking (Vercel + GitHub)"
+            detail={`DEPLOYS_VERCEL_TOKEN, DEPLOYS_VERCEL_TEAM and DEPLOYS_GITHUB_TOKEN. Watches GitHub owners: ${e.DEPLOYS_GITHUB_OWNERS || "all"}. Deploy button ${i.deployTrigger ? "on" : "off"} (DEPLOYS_ALLOW_TRIGGER).`}
+          />
           <Check ok label={`Database: ${i.database}`} detail={e.DATABASE_URL.startsWith("file:") ? e.DATABASE_URL : "DATABASE_URL (libSQL / Turso)"} />
         </ul>
       </Card>

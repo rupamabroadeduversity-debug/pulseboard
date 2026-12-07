@@ -16,6 +16,7 @@ import { HttpError, slugify, triggerAutomation, validateTriggerAuthEnv } from "@
 import { driveFileIdFromUrl, syncDriveReports } from "@/lib/services/drive";
 import { codexIsLocal, lastCodexPush, syncCodex as syncCodexService } from "@/lib/services/codex";
 import { deleteState, rateLimit } from "@/lib/services/state";
+import { deployToProduction, needsDeploy, refreshDeploys } from "@/lib/services/deploys";
 import { timeAgo } from "@/lib/format";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
@@ -303,6 +304,39 @@ export async function syncCodex(): Promise<ActionState> {
     };
   } catch (err) {
     return fail(err instanceof Error ? err.message : "Codex sync failed");
+  }
+}
+
+// ---------- Deploys ----------
+
+export async function checkDeploys(): Promise<ActionState> {
+  await requireSession();
+  try {
+    const snap = await refreshDeploys();
+    refresh();
+    const todo = snap.items.filter(needsDeploy).length;
+    const failed = snap.items.filter((i) => i.status === "unknown").length;
+    return {
+      ok: true,
+      message: `${snap.items.length} project${snap.items.length === 1 ? "" : "s"} checked · ${todo ? `${todo} waiting for a production deploy` : "all up to date"}${failed ? ` · ${failed} couldn't be checked` : ""}`,
+    };
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : "Deploy check failed");
+  }
+}
+
+export async function deployProject(projectId: string): Promise<ActionState> {
+  const { sub } = await requireSession();
+  if (typeof projectId !== "string" || !/^[\w-]{1,100}$/.test(projectId)) return fail("Invalid project.");
+  // One deploy per project per minute, so a double click can't start two builds.
+  const wait = await rateLimit(`deploy:${projectId}`, 1, 60_000);
+  if (wait !== null) return fail(`A deploy was just started for this project. Try again in ${Math.ceil(wait / 1000)} s.`);
+  try {
+    const r = await deployToProduction(projectId, sub);
+    refresh();
+    return { ok: true, message: `Deploying ${r.projectName} (${r.sha.slice(0, 7)}) to production.` };
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : "Deploy failed");
   }
 }
 

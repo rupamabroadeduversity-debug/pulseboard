@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { CheckCircle2, Loader2, Play, RefreshCw, Trash2, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Copy, Loader2, Play, RefreshCw, Rocket, Trash2, XCircle } from "lucide-react";
 import {
+  checkDeploys,
   deleteAgentSession,
+  deployProject,
   deleteAutomation,
   deleteReport,
   deleteSite,
@@ -78,6 +80,55 @@ function SyncButton({
         </div>
       ) : null}
     </div>
+  );
+}
+
+export function CheckDeploysButton() {
+  return <SyncButton label="Check now" action={checkDeploys} />;
+}
+
+export function DeployButton({ projectId, projectName, sha }: { projectId: string; projectName: string; sha: string }) {
+  const [pending, start] = useTransition();
+  const [flash, setFlash] = useFlash();
+  return (
+    <div className="relative inline-block">
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={pending}
+        onClick={() => {
+          if (confirm(`Deploy ${projectName} (${sha.slice(0, 7)}) to production?`)) {
+            start(async () => setFlash(await deployProject(projectId)));
+          }
+        }}
+      >
+        {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+        Deploy
+      </Button>
+      {flash ? (
+        <div className="absolute right-0 top-10 z-20 w-72">
+          <Notice state={flash} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function CopyTextButton({ text, label = "Copy list" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <Button
+      variant="secondary"
+      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))}
+    >
+      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      {copied ? "Copied" : label}
+    </Button>
   );
 }
 

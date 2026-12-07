@@ -30,6 +30,7 @@ import {
 import { RunsChart } from "@/components/charts";
 import { SyncCodexButton } from "@/components/actions-ui";
 import { DriveSyncSlot } from "@/components/drive-sync";
+import { PendingDeploysCard } from "@/components/deploys-card";
 import { KIND_LABEL, SourceBadge, isCodex } from "@/components/automation-bits";
 import { missedRun, nextRun } from "@/lib/schedule";
 import { getOverview, listAudit, listRuns, runsByDay } from "@/lib/db/queries";
@@ -154,6 +155,8 @@ async function OverviewContent() {
           sub={reportAge !== null ? `${reportAge} days ago` : "No reports yet"}
         />
       </div>
+
+      <PendingDeploysCard />
 
       <div className="grid gap-6 xl:grid-cols-5">
         {(o.failing.length > 0 ||

@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  Rocket,
   Settings,
   Sun,
   Workflow,
@@ -20,6 +21,7 @@ export const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/automations", label: "Automations", icon: Workflow },
   { href: "/reports", label: "GSC reports", icon: FileBarChart2 },
+  { href: "/deploys", label: "Deploys", icon: Rocket },
   { href: "/agents", label: "Claude & Codex", icon: Bot },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;

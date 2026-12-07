@@ -146,6 +146,36 @@ Every agent command is saved as a session and recorded in the activity log.
 
 ---
 
+## Deploy tracking (Vercel)
+
+For Vercel projects where a push to GitHub doesn't reach production on its own (for example, when
+the Vercel account belongs to someone else and deploys are made by hand), the **Deploys** page
+lists every project whose production deployment is behind its GitHub branch:
+
+- how many commits are not live, with message, author and age, and a GitHub compare link
+- whether Vercel **blocked** the automatic deploy (commit author not on the Vercel team) or the last build **failed**
+- an **Open in Vercel** link per project, and **Copy list**: a plain-text list to paste into chat
+- optional **Deploy** button that deploys the latest commit of the production branch (off unless `DEPLOYS_ALLOW_TRIGGER=true`)
+
+The Overview shows the same list when something is waiting, and the agents can answer
+"what needs deploying?" with the `list_pending_deploys` tool.
+
+How it works: for each Vercel project linked to a watched GitHub owner, it reads the commit of the
+live production deployment from the Vercel API and the head of the production branch from the
+GitHub API, and compares them. The result is stored in the database and refreshed when a page is
+opened and the last check is older than `DEPLOYS_STALE_MIN` (default 5 minutes), or with **Check now**.
+Projects deployed from the CLI (no Git commit on the deployment) are compared by date.
+
+Setup (environment variables, then redeploy the dashboard):
+
+| Variable | Value |
+|---|---|
+| `DEPLOYS_VERCEL_TOKEN` | Vercel token from the account that owns the projects (Account Settings → Tokens), scoped to its team. It can deploy, so keep it secret. |
+| `DEPLOYS_VERCEL_TEAM` | The team slug from `vercel.com/<slug>`, or its team ID |
+| `DEPLOYS_GITHUB_TOKEN` | Fine-grained GitHub token for the organization's repositories, read-only **Contents** |
+| `DEPLOYS_GITHUB_OWNERS` | GitHub owners to watch, comma-separated (default `pantech-software`) |
+| `DEPLOYS_ALLOW_TRIGGER` | `true` to show the Deploy button (default off) |
+
 ## Deploying to production
 
 ### Option A: VPS or your own machine (recommended if you want CLI mode)
