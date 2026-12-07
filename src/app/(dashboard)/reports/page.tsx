@@ -3,7 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { ExternalLink, FileText, FolderOpen } from "lucide-react";
 import { Badge, buttonClass, Card, CardHeader, EmptyState, PageHeader, PageSkeleton, Table, Td, Th, cx } from "@/components/ui";
-import { DeleteButton, ReportForm, SyncDriveButton } from "@/components/actions-ui";
+import { DeleteButton, ReportForm } from "@/components/actions-ui";
+import { DriveSyncSlot } from "@/components/drive-sync";
 import { listReports, listSites } from "@/lib/db/queries";
 import { GSC_DRIVE_FOLDER_ID } from "@/lib/db/seed-data";
 import { fmtDate, fmtNumber, fmtPct, fmtPosition } from "@/lib/format";
@@ -26,7 +27,7 @@ export default function ReportsPage({ searchParams }: PageProps<"/reports">) {
             >
               <FolderOpen className="size-4" /> Open Drive folder
             </a>
-            <SyncDriveButton />
+            <DriveSyncSlot />
           </>
         }
       />
@@ -137,7 +138,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           </Table>
         ) : (
           <EmptyState icon={FileText} title="No reports yet">
-            Click “Sync Drive” to import report docs from each site’s Drive folder, or add one by link.
+            New GSC reports arrive automatically from the Codex agent. You can also add one by link.
           </EmptyState>
         )}
       </Card>

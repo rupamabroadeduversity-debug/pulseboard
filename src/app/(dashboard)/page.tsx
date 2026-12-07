@@ -28,7 +28,8 @@ import {
   Th,
 } from "@/components/ui";
 import { RunsChart } from "@/components/charts";
-import { SyncCodexButton, SyncDriveButton } from "@/components/actions-ui";
+import { SyncCodexButton } from "@/components/actions-ui";
+import { DriveSyncSlot } from "@/components/drive-sync";
 import { KIND_LABEL, SourceBadge, isCodex } from "@/components/automation-bits";
 import { missedRun, nextRun } from "@/lib/schedule";
 import { getOverview, listAudit, listRuns, runsByDay } from "@/lib/db/queries";
@@ -55,7 +56,7 @@ export default function OverviewPage() {
         actions={
           <>
             <SyncCodexButton />
-            <SyncDriveButton />
+            <DriveSyncSlot />
             <Link href="/agents" className={buttonClass("primary")}>
               <Bot className="size-4" /> Ask Claude or Codex
             </Link>
