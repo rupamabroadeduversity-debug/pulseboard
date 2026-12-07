@@ -82,13 +82,37 @@ async function request<T>(base: string, path: string, headers: Record<string, st
   return data as T;
 }
 
+/** Strips whitespace and wrapping quotes that often come along when a value is pasted into a dashboard. */
+const cleanValue = (v: string | undefined) => (v ?? "").trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+
+/**
+ * Accepts the team as an ID (team_…), a slug, a vercel.com/<slug> URL, or the display name
+ * ("namanpandey0796-5688's projects" → "namanpandey0796-5688s-projects").
+ */
+export function vercelTeamScope(raw: string | undefined): { teamId: string } | { slug: string } | Record<string, never> {
+  let team = cleanValue(raw).replace(/^https?:\/\/(www\.)?vercel\.com\//i, "").split(/[/?#]/)[0];
+  if (!team) return {};
+  if (team.startsWith("team_")) return { teamId: team };
+  team = team.toLowerCase().replace(/['’]/g, "").replace(/\s+/g, "-");
+  return { slug: team };
+}
+
 function vercel<T>(path: string, query: Query = {}, init?: { method?: string; body?: unknown }) {
-  const { DEPLOYS_VERCEL_TOKEN: token, DEPLOYS_VERCEL_TEAM: team } = env();
+  const e = env();
+  const token = cleanValue(e.DEPLOYS_VERCEL_TOKEN);
   if (!token) throw new Error("Deploy tracking is not configured: set DEPLOYS_VERCEL_TOKEN.");
-  const scope = team ? { [team.startsWith("team_") ? "teamId" : "slug"]: team } : {};
+  const scope = vercelTeamScope(e.DEPLOYS_VERCEL_TEAM);
+  const teamLabel = "teamId" in scope ? scope.teamId : "slug" in scope ? scope.slug : null;
   return request<T>("https://api.vercel.com", path, { authorization: `Bearer ${token}` }, { ...query, ...scope }, init).catch((err) => {
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-      throw new Error(`Vercel rejected the token (${err.status}). Check DEPLOYS_VERCEL_TOKEN and DEPLOYS_VERCEL_TEAM.`);
+    if (err instanceof ApiError && err.status === 401) {
+      throw new Error("Vercel rejected the token (401): DEPLOYS_VERCEL_TOKEN is invalid, expired or was pasted incorrectly.");
+    }
+    if (err instanceof ApiError && err.status === 403) {
+      throw new Error(
+        teamLabel
+          ? `Vercel refused access (403) to team “${teamLabel}”. Check DEPLOYS_VERCEL_TEAM is the team slug from vercel.com/<slug>, and that DEPLOYS_VERCEL_TOKEN was created in that account with access to this team.${err.message ? ` Vercel says: ${err.message}` : ""}`
+          : `Vercel refused access (403). Set DEPLOYS_VERCEL_TEAM to the team slug and check DEPLOYS_VERCEL_TOKEN.${err.message ? ` Vercel says: ${err.message}` : ""}`,
+      );
     }
     throw err;
   });
@@ -338,8 +362,9 @@ async function countSince(item: DeployItem, since: number | null) {
 
 async function collect(): Promise<DeploySnapshot> {
   const owners = watchedOwners();
-  const team = env().DEPLOYS_VERCEL_TEAM ?? null;
-  const teamSlug = team && !team.startsWith("team_") ? team : null;
+  const scope = vercelTeamScope(env().DEPLOYS_VERCEL_TEAM);
+  const teamSlug = "slug" in scope ? scope.slug : null;
+  const team = "teamId" in scope ? scope.teamId : teamSlug;
   const projects = (await listProjects()).filter(
     (p) => p.link?.type === "github" && p.link.org && p.link.repo && (!owners.length || owners.includes(p.link.org.toLowerCase())),
   );
