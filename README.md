@@ -194,7 +194,7 @@ git push -u origin main
 | `DASHBOARD_PASSWORD` | your login password |
 | `SESSION_SECRET` | from `gen:secrets` |
 | `INGEST_TOKEN` | from `gen:secrets` (the Codex agent uses the same value) |
-| `DATABASE_URL` | `libsql://…` from step 1 (not needed if you add Turso through Vercel's **Turso integration**, which sets `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`; both names work) |
+| `DATABASE_URL` | `libsql://…` from step 1 (not needed if you add Turso through Vercel's **Turso integration**, which sets `DATABASE_TURSO_DATABASE_URL` / `DATABASE_TURSO_AUTH_TOKEN` with the prefix `DATABASE`, or `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` without one; all of these names work) |
 | `DATABASE_AUTH_TOKEN` | token from step 1 |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | optional: enables the Claude and Codex consoles |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_PRIVATE_KEY` | optional: enables **Sync Drive** |
