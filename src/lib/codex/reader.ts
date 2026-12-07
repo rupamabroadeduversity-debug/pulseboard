@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import { parse as parseToml } from "smol-toml";
+import { withTimeZone } from "@/lib/schedule";
 import type { CodexSnapshot, CodexSnapshotRun } from "./snapshot";
 
 type AutomationKind = CodexSnapshot["automations"][number]["kind"];
@@ -301,7 +302,8 @@ export async function collectCodexSnapshot(home: string, source = "local"): Prom
       kind: kindFor(a),
       mode: a.kind === "heartbeat" ? "heartbeat" : "cron",
       active: a.status.toUpperCase() === "ACTIVE",
-      rrule: a.rrule,
+      // Codex reads a rule without TZID in this PC's zone; pin it so the hosted (UTC) dashboard agrees.
+      rrule: withTimeZone(a.rrule, Intl.DateTimeFormat().resolvedOptions().timeZone),
       cwd: a.cwds[0] ? a.cwds[0].replace(/^\\\\\?\\/, "") : null,
       model: a.model ?? null,
     })),

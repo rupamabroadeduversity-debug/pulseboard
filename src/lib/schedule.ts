@@ -3,12 +3,62 @@
  * FREQ=DAILY|WEEKLY|MONTHLY with BYDAY, BYMONTHDAY, BYHOUR, BYMINUTE and an optional TZID.
  */
 
+import { DISPLAY_TZ } from "@/lib/format";
+
 const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 const DAY_NAMES: Record<string, string> = { MO: "Mon", TU: "Tue", WE: "Wed", TH: "Thu", FR: "Fri", SA: "Sat", SU: "Sun" };
 
-// Offsets in minutes for zones we see in practice. Unknown zones fall back to the server's local offset.
-const TZ_OFFSETS: Record<string, number> = { "Asia/Kolkata": 330, "Asia/Calcutta": 330, UTC: 0, "Etc/UTC": 0 };
+// Short labels for zones we show often; other zones use their IANA name.
 const TZ_LABELS: Record<string, string> = { "Asia/Kolkata": "IST", "Asia/Calcutta": "IST", UTC: "UTC", "Etc/UTC": "UTC" };
+
+/**
+ * Zone for rules without a TZID. Codex writes such rules in the time zone of the PC it runs on,
+ * so they must NOT be read in the server's zone (UTC on Vercel). The Codex agent pins the PC's zone
+ * onto these rules; this is the fallback for rules stored before that, and for hand-entered rules.
+ */
+const DEFAULT_TZ = DISPLAY_TZ;
+
+const dtf = new Map<string, Intl.DateTimeFormat>();
+function isValidZone(tz: string) {
+  try {
+    zoneFormat(tz);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function zoneFormat(tz: string) {
+  let f = dtf.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    dtf.set(tz, f);
+  }
+  return f;
+}
+
+/** Offset of `tz` from UTC at instant `ms`, in ms (DST-aware). */
+function offsetAt(tz: string, ms: number) {
+  const p = Object.fromEntries(zoneFormat(tz).formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
+  const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return wall - Math.floor(ms / 1000) * 1000;
+}
+
+/** UTC instant of a wall-clock time in `tz`. */
+function wallToUtc(tz: string, y: number, m: number, d: number, h: number, min: number) {
+  const wall = Date.UTC(y, m, d, h, min);
+  let at = wall - offsetAt(tz, wall);
+  at = wall - offsetAt(tz, at); // second pass settles DST transitions
+  return at;
+}
 
 type Rule = {
   freq: "DAILY" | "WEEKLY" | "MONTHLY";
@@ -16,9 +66,15 @@ type Rule = {
   byMonthDay: number[];
   hour: number;
   minute: number;
-  offsetMin: number;
+  tz: string;
   tzLabel: string;
 };
+
+/** Adds TZID=<tz> to a rule that has none, so it keeps its meaning on a server in another zone. */
+export function withTimeZone(raw: string, tz: string | undefined): string {
+  if (!raw || !tz || /(^|;)TZID=/i.test(raw) || !/FREQ=/i.test(raw) || !isValidZone(tz)) return raw;
+  return `${raw.replace(/;+$/, "")};TZID=${tz}`;
+}
 
 export function parseRule(raw: string | null | undefined): Rule | null {
   if (!raw) return null;
@@ -32,22 +88,21 @@ export function parseRule(raw: string | null | undefined): Rule | null {
   );
   const freq = parts.FREQ?.toUpperCase();
   if (freq !== "DAILY" && freq !== "WEEKLY" && freq !== "MONTHLY") return null;
-  const tz = parts.TZID;
-  const localOffset = -new Date().getTimezoneOffset();
+  const tz = parts.TZID && isValidZone(parts.TZID) ? parts.TZID : DEFAULT_TZ;
   return {
     freq,
     byDay: parts.BYDAY ? parts.BYDAY.split(",").map((d: string) => d.slice(-2).toUpperCase()) : [],
     byMonthDay: parts.BYMONTHDAY ? parts.BYMONTHDAY.split(",").map(Number).filter(Number.isFinite) : [],
     hour: Number(parts.BYHOUR ?? 0) || 0,
     minute: Number(parts.BYMINUTE ?? 0) || 0,
-    offsetMin: tz && tz in TZ_OFFSETS ? TZ_OFFSETS[tz] : localOffset,
-    tzLabel: tz ? (TZ_LABELS[tz] ?? tz) : "local time",
+    tz,
+    tzLabel: TZ_LABELS[tz] ?? tz,
   };
 }
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
-/** Human description, e.g. "Mon & Thu at 11:00 local time" or "1st & 15th monthly at 11:00 IST". */
+/** Human description, e.g. "Mon & Thu at 11:00 IST" or "1st & 15th monthly at 11:00 IST". */
 export function describeRule(raw: string | null | undefined): string {
   const r = parseRule(raw);
   if (!r) return raw ?? "";
@@ -68,13 +123,12 @@ function matches(r: Rule, zoned: Date) {
 function occurrence(raw: string | null | undefined, from: number, direction: 1 | -1): Date | null {
   const r = parseRule(raw);
   if (!r) return null;
-  const offsetMs = r.offsetMin * 60_000;
-  // Work in "zoned" time: UTC fields of this Date equal wall-clock fields in the rule's zone.
-  const zonedNow = new Date(from + offsetMs);
+  // "zoned" Date: its UTC fields equal the wall-clock fields in the rule's zone.
+  const zonedNow = new Date(from + offsetAt(r.tz, from));
   for (let i = 0; i <= 70; i++) {
     const day = new Date(Date.UTC(zonedNow.getUTCFullYear(), zonedNow.getUTCMonth(), zonedNow.getUTCDate() + i * direction));
     if (!matches(r, day)) continue;
-    const at = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), r.hour, r.minute) - offsetMs;
+    const at = wallToUtc(r.tz, day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), r.hour, r.minute);
     if (direction === 1 ? at > from : at <= from) return new Date(at);
   }
   return null;
