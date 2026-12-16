@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { audit } from "@/lib/db/queries";
 import { codexHome } from "@/lib/env";
@@ -21,6 +21,7 @@ export type CodexSyncResult = {
   linked: number;
   created: number;
   unmatched: string[];
+  removed: string[];
   runsSeen: number;
   runsNew: number;
   reportsNew: number;
@@ -54,6 +55,7 @@ export async function applyCodexSnapshot(
     linked: 0,
     created: 0,
     unmatched: [],
+    removed: [],
     runsSeen: 0,
     runsNew: 0,
     reportsNew: 0,
@@ -123,6 +125,25 @@ export async function applyCodexSnapshot(
     byCodexId.set(ca.id, { id: existing.id, siteId: existing.siteId });
   }
 
+  // 1b) Automations deleted in Codex (e.g. temporary catch-up/retry triggers) are removed here too, with
+  // their runs, so their last failure doesn't stay on the Overview forever. Every snapshot carries the full
+  // automation list; an empty one (Codex dir unreadable) is never treated as "everything was deleted".
+  if (snap.automations.length) {
+    const live = new Set(snap.automations.map((a) => `codex:${a.id}`));
+    const gone = (
+      await db()
+        .select({ id: schema.automations.id, name: schema.automations.name, ref: schema.automations.externalRef })
+        .from(schema.automations)
+        .where(like(schema.automations.externalRef, "codex:%"))
+    ).filter((a) => !live.has(a.ref!));
+    if (gone.length) {
+      const ids = gone.map((a) => a.id);
+      await db().delete(schema.runs).where(inArray(schema.runs.automationId, ids));
+      await db().delete(schema.automations).where(inArray(schema.automations.id, ids));
+      result.removed = gone.map((a) => a.name);
+    }
+  }
+
   // 2) Upsert runs.
   const codexRunCount = () => db().$count(schema.runs, eq(schema.runs.source, "codex"));
   const before = await codexRunCount();
@@ -173,12 +194,12 @@ export async function applyCodexSnapshot(
     } satisfies CodexPushInfo),
   );
 
-  if (!opts.quiet || result.created || result.linked || result.runsNew || result.reportsNew) {
+  if (!opts.quiet || result.created || result.linked || result.removed.length || result.runsNew || result.reportsNew) {
     await audit(
       actor,
       "codex.sync",
       snap.source,
-      `${result.automations} automations · ${result.runsSeen} runs (${result.runsNew} new) · ${result.reportsNew} new reports · ${result.created} created · ${result.linked} linked${result.unmatched.length ? ` · unmatched: ${result.unmatched.join(", ")}` : ""}`,
+      `${result.automations} automations · ${result.runsSeen} runs (${result.runsNew} new) · ${result.reportsNew} new reports · ${result.created} created · ${result.linked} linked${result.removed.length ? ` · removed (deleted in Codex): ${result.removed.join(", ")}` : ""}${result.unmatched.length ? ` · unmatched: ${result.unmatched.join(", ")}` : ""}`,
     );
   }
   return result;

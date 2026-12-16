@@ -198,7 +198,8 @@ export async function getOverview() {
   const runs7 = recentRuns.reduce((s, r) => s + Number(r.n), 0);
   const success7 = Number(recentRuns.find((r) => r.status === "success")?.n ?? 0);
   const failed7 = Number(recentRuns.find((r) => r.status === "failed")?.n ?? 0);
-  const failing = autoRows.filter((a) => a.automation.lastStatus === "failed");
+  // A paused automation won't run again, so its last failure is not something to act on.
+  const failing = autoRows.filter((a) => a.automation.enabled && a.automation.lastStatus === "failed");
   const running = autoRows.filter((a) =>
     ["running", "queued"].includes(a.automation.lastStatus ?? ""),
   );
