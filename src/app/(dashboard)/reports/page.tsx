@@ -85,7 +85,56 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           </div>
         ) : null}
         {reports.length ? (
-          <Table>
+          <>
+          {/* Phones: one card per report. */}
+          <ul className="divide-y divide-border sm:hidden">
+            {reports.map(({ report: r, siteName, siteSlug }) => (
+              <li key={r.id} className="px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <FileText className="mt-0.5 size-4 shrink-0 text-accent-text" aria-hidden />
+                    <div className="min-w-0">
+                      <a
+                        href={r.docUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1 text-sm font-medium text-fg hover:underline"
+                      >
+                        {fmtDate(r.reportDate)} <ExternalLink className="size-3 text-subtle" />
+                      </a>
+                      <Link href={`/sites/${siteSlug}`} className="block truncate text-xs text-muted hover:text-fg">
+                        {siteName}
+                      </Link>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Badge>{r.source}</Badge>
+                    <DeleteButton kind="report" id={r.id} confirmText={`Remove “${r.title}” from the dashboard? The Drive document is not touched.`} />
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-4 gap-2 rounded-lg bg-surface-2 px-3 py-2">
+                  {[
+                    ["Clicks", fmtNumber(r.clicks)],
+                    ["Impr.", fmtNumber(r.impressions, { compact: true })],
+                    ["CTR", fmtPct(r.ctr)],
+                    ["Pos.", fmtPosition(r.position)],
+                  ].map(([k, v]) => (
+                    <div key={k} className="min-w-0">
+                      <dt className="text-[11px] text-muted">{k}</dt>
+                      <dd className="tabular truncate text-sm font-semibold text-fg">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {r.periodStart ? (
+                  <p className="mt-1.5 text-[11px] text-subtle">
+                    GSC {fmtDate(r.periodStart)} – {fmtDate(r.periodEnd)}
+                  </p>
+                ) : null}
+                {r.summary ? <p className="mt-1.5 line-clamp-3 text-xs text-muted">{r.summary}</p> : null}
+              </li>
+            ))}
+          </ul>
+          <Table className="hidden sm:block">
             <thead>
               <tr>
                 <Th>Report</Th>
@@ -136,6 +185,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               ))}
             </tbody>
           </Table>
+          </>
         ) : (
           <EmptyState icon={FileText} title="No reports yet">
             New GSC reports arrive automatically from the Codex agent. You can also add one by link.

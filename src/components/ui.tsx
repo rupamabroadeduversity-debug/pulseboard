@@ -17,7 +17,7 @@ export const cx = clsx;
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return (
     <section
-      className={cx("rounded-xl border border-border bg-surface shadow-card", className)}
+      className={cx("min-w-0 rounded-xl border border-border bg-surface shadow-card", className)}
       {...props}
     />
   );
@@ -237,7 +237,9 @@ export function PageSkeleton() {
 
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx("overflow-x-auto", className)}>
+    // `relative` keeps absolutely positioned content (e.g. sr-only header labels) inside the scroll box;
+    // without it they escape to the page and widen it on phones, which then zoom the whole page out.
+    <div className={cx("relative overflow-x-auto overscroll-x-contain", className)}>
       <table className="w-full text-left text-sm">{children}</table>
     </div>
   );

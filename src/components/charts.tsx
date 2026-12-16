@@ -60,7 +60,7 @@ export function RunsChart({ data }: { data: DayBucket[] }) {
           </li>
         ))}
       </ul>
-      <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
+      <div ref={ref} className="relative [contain:inline-size]" onMouseLeave={() => setHover(null)}>
         {width > 0 ? (
           <svg width={width} height={height} role="img" aria-label="Automation runs per day, last 14 days">
             {ticks.map((t) => (
@@ -202,7 +202,7 @@ export function TrendChart({
   const last = points.length - 1;
 
   return (
-    <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
+    <div ref={ref} className="relative [contain:inline-size]" onMouseLeave={() => setHover(null)}>
       {width > 0 ? (
         <svg
           width={width}
