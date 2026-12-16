@@ -24,7 +24,7 @@ async function SiteList() {
   return (
     <ul className="space-y-0.5">
       {sites.map((s) => {
-        const statuses = automations.filter((a) => a.site.id === s.id).map((a) => a.automation.lastStatus);
+        const statuses = automations.filter((a) => a.site.id === s.id && a.automation.enabled).map((a) => a.automation.lastStatus);
         const dot = statuses.includes("failed")
           ? "bg-bad"
           : statuses.includes("warning")
