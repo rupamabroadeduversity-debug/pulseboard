@@ -64,6 +64,24 @@ export async function exportDocText(fileId: string, maxChars = 60_000): Promise<
   return text.length > maxChars ? `${text.slice(0, maxChars)}\n\n[truncated at ${maxChars} characters]` : text;
 }
 
+/**
+ * Plain text of a report doc: through the Drive API when a service account is configured, otherwise
+ * Google Docs' own text export, which works for docs shared as "Anyone with the link" (the GSC folder is).
+ */
+export async function fetchDocText(fileId: string, maxChars = 60_000): Promise<string> {
+  const { GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY } = env();
+  if (GOOGLE_SERVICE_ACCOUNT_EMAIL && GOOGLE_PRIVATE_KEY) return exportDocText(fileId, maxChars);
+  const res = await fetch(`https://docs.google.com/document/d/${encodeURIComponent(fileId)}/export?format=txt`, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(30_000),
+  });
+  // A doc that isn't link-shared redirects to the Google sign-in page (HTML).
+  if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("text/plain")) {
+    throw new Error(`Doc ${fileId} is not readable without sign-in (HTTP ${res.status}); share it as "Anyone with the link" or configure a service account.`);
+  }
+  return (await res.text()).slice(0, maxChars);
+}
+
 export function driveFileIdFromUrl(url: string): string | null {
   return url.match(/\/d\/([a-zA-Z0-9_-]{20,})/)?.[1] ?? url.match(/[?&]id=([a-zA-Z0-9_-]{20,})/)?.[1] ?? null;
 }
@@ -80,6 +98,7 @@ export async function syncDriveReports(actor: string) {
   if (!folderIds.size) throw new Error("No Drive folder configured on any site (Settings → Sites).");
 
   let imported = 0;
+  let filled = 0;
   let skipped = 0;
   const errors: string[] = [];
 
@@ -96,11 +115,21 @@ export async function syncDriveReports(actor: string) {
         continue;
       }
       const [existing] = await db()
-        .select({ id: schema.reports.id })
+        .select({ id: schema.reports.id, clicks: schema.reports.clicks })
         .from(schema.reports)
         .where(eq(schema.reports.driveFileId, file.id))
         .limit(1);
-      if (existing) continue;
+      if (existing) {
+        // Already listed (e.g. recorded by the Codex sync) but without numbers: fill them in now.
+        if (existing.clicks === null) {
+          try {
+            if (await fillReportMetrics(existing.id, file.id)) filled++;
+          } catch (err) {
+            errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+        continue;
+      }
 
       const reportDate = file.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? file.createdTime.slice(0, 10);
       let metrics: Awaited<ReturnType<typeof extractReportMetrics>> = null;
@@ -126,6 +155,18 @@ export async function syncDriveReports(actor: string) {
     }
   }
 
-  await audit(actor, "drive.sync", "", `imported=${imported} unmatched=${skipped} errors=${errors.length}`);
-  return { imported, skipped, errors };
+  await audit(actor, "drive.sync", "", `imported=${imported} filled=${filled} unmatched=${skipped} errors=${errors.length}`);
+  return { imported, filled, skipped, errors };
+}
+
+/** Reads a report doc and stores its headline metrics. True when metrics were found. */
+export async function fillReportMetrics(reportId: number, fileId: string) {
+  const metrics = await extractReportMetrics(await fetchDocText(fileId, 40_000));
+  if (!metrics) return false;
+  const { summary, ...numbers } = metrics;
+  await db()
+    .update(schema.reports)
+    .set({ ...numbers, ...(summary ? { summary } : {}), updatedAt: new Date() })
+    .where(eq(schema.reports.id, reportId));
+  return true;
 }

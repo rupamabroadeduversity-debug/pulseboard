@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, or } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { audit } from "@/lib/db/queries";
 import { codexHome } from "@/lib/env";
 import { describeRule } from "@/lib/schedule";
 import type { CodexSnapshot } from "@/lib/codex/snapshot";
 import { getState, setState } from "./state";
-import { driveFileIdFromUrl } from "./drive";
+import { driveFileIdFromUrl, fillReportMetrics } from "./drive";
 import { refreshAutomationStatus, slugify } from "./runs";
 
 /**
@@ -25,6 +25,7 @@ export type CodexSyncResult = {
   runsSeen: number;
   runsNew: number;
   reportsNew: number;
+  reportsFilled: number;
 };
 
 export type CodexPushInfo = { at: number; source: string; automations: number; runs: number };
@@ -59,6 +60,7 @@ export async function applyCodexSnapshot(
     runsSeen: 0,
     runsNew: 0,
     reportsNew: 0,
+    reportsFilled: 0,
   };
   const sites = await db().select().from(schema.sites);
   const byCodexId = new Map<string, { id: number; siteId: number }>();
@@ -182,6 +184,7 @@ export async function applyCodexSnapshot(
   }
 
   for (const id of touched) await refreshAutomationStatus(id);
+  result.reportsFilled = await backfillReportMetrics();
   result.runsNew = Math.max(0, (await codexRunCount()) - before);
 
   await setState(
@@ -194,12 +197,12 @@ export async function applyCodexSnapshot(
     } satisfies CodexPushInfo),
   );
 
-  if (!opts.quiet || result.created || result.linked || result.removed.length || result.runsNew || result.reportsNew) {
+  if (!opts.quiet || result.created || result.linked || result.removed.length || result.runsNew || result.reportsNew || result.reportsFilled) {
     await audit(
       actor,
       "codex.sync",
       snap.source,
-      `${result.automations} automations · ${result.runsSeen} runs (${result.runsNew} new) · ${result.reportsNew} new reports · ${result.created} created · ${result.linked} linked${result.removed.length ? ` · removed (deleted in Codex): ${result.removed.join(", ")}` : ""}${result.unmatched.length ? ` · unmatched: ${result.unmatched.join(", ")}` : ""}`,
+      `${result.automations} automations · ${result.runsSeen} runs (${result.runsNew} new) · ${result.reportsNew} new reports${result.reportsFilled ? ` (${result.reportsFilled} with numbers filled in)` : ""} · ${result.created} created · ${result.linked} linked${result.removed.length ? ` · removed (deleted in Codex): ${result.removed.join(", ")}` : ""}${result.unmatched.length ? ` · unmatched: ${result.unmatched.join(", ")}` : ""}`,
     );
   }
   return result;
@@ -215,7 +218,7 @@ async function recordCodexReport(siteId: number, docUrl: string, completedAt: nu
   if (existing) return false;
   const [site] = await db().select({ name: schema.sites.name }).from(schema.sites).where(eq(schema.sites.id, siteId));
   const reportDate = new Date(completedAt + 330 * 60_000).toISOString().slice(0, 10); // IST date
-  await db()
+  const [created] = await db()
     .insert(schema.reports)
     .values({
       siteId,
@@ -226,8 +229,42 @@ async function recordCodexReport(siteId: number, docUrl: string, completedAt: nu
       summary: summary.replace(/^GSC report created in Google Docs · /, "").slice(0, 2000),
       source: "codex",
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: schema.reports.id });
+  // Read clicks, impressions, CTR and position from the doc itself.
+  if (created && fileId) {
+    try {
+      await fillReportMetrics(created.id, fileId);
+    } catch (err) {
+      console.warn("[codex] could not read report metrics:", err instanceof Error ? err.message : err);
+    }
+  }
   return true;
+}
+
+/**
+ * Recent reports still without numbers (doc not readable yet, or recorded before metrics were read) are
+ * retried on each sync: a few at a time, and only for the last 60 days so unreadable docs stop being tried.
+ */
+async function backfillReportMetrics(limit = 6) {
+  const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  const pending = await db()
+    .select({ id: schema.reports.id, fileId: schema.reports.driveFileId, docUrl: schema.reports.docUrl })
+    .from(schema.reports)
+    .where(and(isNull(schema.reports.clicks), gte(schema.reports.reportDate, since)))
+    .orderBy(desc(schema.reports.reportDate))
+    .limit(limit);
+  let filled = 0;
+  for (const r of pending) {
+    const fileId = r.fileId ?? driveFileIdFromUrl(r.docUrl);
+    if (!fileId) continue;
+    try {
+      if (await fillReportMetrics(r.id, fileId)) filled++;
+    } catch (err) {
+      console.warn("[codex] could not read report metrics:", err instanceof Error ? err.message : err);
+    }
+  }
+  return filled;
 }
 
 // ---------- Local sync (dashboard on the Codex machine) ----------

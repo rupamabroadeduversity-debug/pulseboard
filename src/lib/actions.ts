@@ -278,7 +278,8 @@ export async function syncDrive(): Promise<ActionState> {
     const r = await syncDriveReports(sub);
     refresh();
     const extra = r.errors.length ? ` · ${r.errors.length} metric extraction errors` : "";
-    return { ok: true, message: `Imported ${r.imported} new report${r.imported === 1 ? "" : "s"}${extra}` };
+    const filled = r.filled ? ` · numbers filled in for ${r.filled} existing report${r.filled === 1 ? "" : "s"}` : "";
+    return { ok: true, message: `Imported ${r.imported} new report${r.imported === 1 ? "" : "s"}${filled}${extra}` };
   } catch (err) {
     return fail(err instanceof Error ? err.message : "Drive sync failed");
   }

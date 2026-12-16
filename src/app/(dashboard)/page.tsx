@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CalendarClock,
+  CheckCircle2,
   ExternalLink,
   FileText,
   Globe,
@@ -99,6 +100,8 @@ async function OverviewContent() {
     const age = daysSince(r?.reportDate, now);
     return age === null || age > 16;
   });
+  const needsAttention =
+    o.failing.length + missed.length + staleSites.length + neverReported.length > 0;
 
   return (
     <div className="space-y-6">
@@ -155,15 +158,12 @@ async function OverviewContent() {
       <PendingDeploysCard />
 
       <div className="grid gap-6 xl:grid-cols-5">
-        {(o.failing.length > 0 ||
-          missed.length > 0 ||
-          staleSites.length > 0 ||
-          neverReported.length > 0) && (
-          <Card className={upcoming.length ? "xl:col-span-3" : "xl:col-span-5"}>
-            <CardHeader
-              title="Needs attention"
-              description="Failures, missed schedules, stale reports and silent automations"
-            />
+        <Card className={upcoming.length ? "xl:col-span-3" : "xl:col-span-5"}>
+          <CardHeader
+            title="Needs attention"
+            description="Failures, missed schedules, stale reports and silent automations"
+          />
+          {needsAttention ? (
             <ul className="divide-y divide-border">
               {o.failing.map(({ automation: a, site }) => (
                 <AttentionRow
@@ -213,8 +213,12 @@ async function OverviewContent() {
                 />
               ))}
             </ul>
-          </Card>
-        )}
+          ) : (
+            <EmptyState icon={CheckCircle2} title="All clear">
+              No failures, missed runs or stale GSC reports. Every automation&apos;s last run succeeded.
+            </EmptyState>
+          )}
+        </Card>
         {upcoming.length > 0 && (
           <Card className="xl:col-span-2">
             <CardHeader
